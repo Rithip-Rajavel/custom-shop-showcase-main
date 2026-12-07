@@ -121,8 +121,8 @@ export default function GstBill() {
 
     const calculateTotals = () => {
       const subTotal = items.reduce((sum, item) => sum + item.total, 0);
-      const sgst = subTotal * 0.09;
-      const cgst = subTotal * 0.09;
+      const sgst = items.reduce((sum, item) => sum + Math.round(item.total * 0.09 * 100) / 100, 0);
+      const cgst = items.reduce((sum, item) => sum + Math.round(item.total * 0.09 * 100) / 100, 0);
       const grandTotal = subTotal + sgst + cgst;
       return { subTotal, sgst, cgst, grandTotal };
     };
@@ -162,114 +162,162 @@ export default function GstBill() {
       <MainLayout>
         <PageHeader title="GST Bill" description={`Invoice ${invoice.invoiceNumber}`} />
 
-        <div className="bg-white border border-gray-300 rounded-lg p-6 max-w-4xl mx-auto" id="gst-bill-content">
+        <div className="mx-auto max-w-5xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg" id="gst-bill-content">
           {/* Header */}
-          <div className="text-center mb-6">
-            <div className="mb-4 text-left">
-              <p className="font-bold">GSTIN: {settings.gstNumber || 'N/A'}</p>
-              <p className="font-bold">Cell: {settings.phone || 'N/A'}</p>
+          <div className="bg-slate-900 px-6 py-5 text-white">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-sky-300">Tax Invoice</p>
+                <h1 className="mt-1 text-2xl font-extrabold tracking-tight">{settings.name}</h1>
+                <p className="mt-1 max-w-xl whitespace-pre-wrap text-sm text-slate-300">{settings.address}</p>
+              </div>
+              <div className="rounded-lg border border-white/15 bg-white/10 px-4 py-3 text-right">
+                <p className="text-xs uppercase tracking-wider text-slate-300">Invoice Number</p>
+                <p className="mt-1 text-lg font-bold">{invoiceNumber}</p>
+                <p className="mt-1 text-xs text-slate-300">{invoiceDate}</p>
+              </div>
             </div>
-            <h1 className="text-2xl font-bold">{settings.name}</h1>
-            {/* <p className="text-lg">PLYWOOD & GLASS</p> */}
-            <p className="text-sm">{settings.address}</p>
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 border-t border-white/15 pt-3 text-xs text-slate-300">
+              <span><strong className="text-white">GSTIN</strong> {settings.gstNumber || 'N/A'}</span>
+              <span><strong className="text-white">Phone</strong> {settings.phone || 'N/A'}</span>
+            </div>
           </div>
 
+          <div className="space-y-5 p-4 md:p-6">
           {/* Customer Details */}
-          <div className="grid grid-cols-2 gap-4 mb-6">
+          <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-700">Customer Details</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
-              <Label className="font-semibold">Customer name</Label>
+              <Label className="font-semibold text-slate-700">Customer name</Label>
               <Input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                className="mt-1"
+                className="mt-1 border-slate-300 bg-white focus-visible:ring-sky-600"
               />
             </div>
             <div>
-              <Label className="font-semibold">Customer address</Label>
+              <Label className="font-semibold text-slate-700">Customer address</Label>
               <Input
                 value={customerAddress}
                 onChange={(e) => setCustomerAddress(e.target.value)}
-                className="mt-1"
+                className="mt-1 border-slate-300 bg-white focus-visible:ring-sky-600"
               />
             </div>
-          </div>
+            </div>
+          </section>
 
           {/* Invoice Details */}
-          <div className="grid grid-cols-2 gap-4 mb-6">
+          <section className="rounded-lg border border-slate-200 p-4">
+            <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-700">Invoice Details</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
-              <Label className="font-semibold">No.</Label>
+              <Label className="font-semibold text-slate-700">Invoice number</Label>
               <Input
                 value={invoiceNumber}
                 onChange={(e) => setInvoiceNumber(e.target.value)}
-                className="mt-1"
+                className="mt-1 border-slate-300 bg-white focus-visible:ring-sky-600"
               />
             </div>
             <div>
-              <Label className="font-semibold">Date</Label>
+              <Label className="font-semibold text-slate-700">Invoice date</Label>
               <Input
                 type="date"
                 value={invoiceDate}
                 onChange={(e) => setInvoiceDate(e.target.value)}
-                className="mt-1"
+                className="mt-1 border-slate-300 bg-white focus-visible:ring-sky-600"
               />
             </div>
-          </div>
+            </div>
+          </section>
 
           {/* Product Table */}
-          <div className="mb-6">
-            <table className="w-full border-collapse border border-gray-300">
+          <section>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-800">Items</h2>
+                <p className="mt-1 text-xs text-slate-500">Update quantities, rates, and HSN codes for this bill.</p>
+              </div>
+              <Button onClick={addItem} variant="outline" className="border-slate-300 text-slate-700 hover:bg-slate-100">
+                <Plus className="mr-2 h-4 w-4" />
+                Add item
+              </Button>
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full min-w-[1180px] border-collapse">
               <thead>
-                <tr className="bg-gray-100">
-                  <th className="border border-gray-300 p-2 text-left">No.</th>
-                  <th className="border border-gray-300 p-2 text-left">Particulars</th>
-                  <th className="border border-gray-300 p-2 text-left">HSN Code</th>
-                  <th className="border border-gray-300 p-2 text-center">Qty.</th>
-                  <th className="border border-gray-300 p-2 text-right">Rate</th>
-                  <th className="border border-gray-300 p-2 text-right">Total</th>
-                  <th className="border border-gray-300 p-2 text-center">Action</th>
+                <tr className="bg-slate-800 text-white">
+                  <th className="border border-slate-700 p-3 text-left text-xs">No.</th>
+                  <th className="border border-slate-700 p-3 text-left text-xs">Particulars</th>
+                  <th className="border border-slate-700 p-3 text-left text-xs">HSN Code</th>
+                  <th className="border border-slate-700 p-3 text-center text-xs">Qty.</th>
+                  <th className="border border-slate-700 p-3 text-right text-xs">Item Amount / Rate</th>
+                  <th className="border border-slate-700 p-3 text-right text-xs">Actual Amount</th>
+                  <th className="border border-slate-700 p-3 text-right text-xs">CGST</th>
+                  <th className="border border-slate-700 p-3 text-right text-xs">SGST</th>
+                  <th className="border border-slate-700 p-3 text-right text-xs">IGST</th>
+                  <th className="border border-slate-700 p-3 text-right text-xs">CESS</th>
+                  <th className="border border-slate-700 p-3 text-right text-xs">Final Amount</th>
+                  <th className="border border-slate-700 p-3 text-center text-xs">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item, index) => (
-                  <tr key={item.id}>
-                    <td className="border border-gray-300 p-2 text-center">{index + 1}</td>
-                    <td className="border border-gray-300 p-2">
+                  <tr key={item.id} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                    <td className="border border-slate-200 p-3 text-center text-sm text-slate-500">{index + 1}</td>
+                    <td className="border border-slate-200 p-2">
                       <Input
                         value={item.particulars}
                         onChange={(e) => updateItem(item.id, 'particulars', e.target.value)}
-                        className="border-0 p-0"
+                        aria-label={`Particulars for item ${index + 1}`}
+                        className="h-9 border-slate-300 bg-white"
                       />
                     </td>
-                    <td className="border border-gray-300 p-2">
+                    <td className="border border-slate-200 p-2">
                       <Input
                         value={item.hsnCode}
                         onChange={(e) => updateItem(item.id, 'hsnCode', e.target.value)}
-                        className="border-0 p-0"
+                        aria-label={`HSN code for item ${index + 1}`}
+                        className="h-9 border-slate-300 bg-white"
                       />
                     </td>
-                    <td className="border border-gray-300 p-2">
+                    <td className="border border-slate-200 p-2">
                       <Input
                         type="number"
+                        min="0"
+                        step="0.01"
                         value={item.quantity}
                         onChange={(e) => updateItem(item.id, 'quantity', parseFloat(e.target.value) || 0)}
-                        className="border-0 p-0 text-center"
+                        aria-label={`Quantity for item ${index + 1}`}
+                        className="h-9 min-w-16 border-slate-300 bg-white text-center"
                       />
                     </td>
-                    <td className="border border-gray-300 p-2">
+                    <td className="border border-slate-200 p-2">
                       <Input
                         type="number"
+                        min="0"
+                        step="0.01"
                         value={item.rate}
                         onChange={(e) => updateItem(item.id, 'rate', parseFloat(e.target.value) || 0)}
-                        className="border-0 p-0 text-right"
+                        aria-label={`Rate for item ${index + 1}`}
+                        className="h-9 min-w-24 border-slate-300 bg-white text-right"
                       />
                     </td>
-                    <td className="border border-gray-300 p-2 text-right">₹{item.total.toFixed(2)}</td>
-                    <td className="border border-gray-300 p-2 text-center">
+                    <td className="border border-slate-200 p-3 text-right text-sm text-slate-700">₹{item.total.toFixed(2)}</td>
+                    <td className="border border-slate-200 p-3 text-right text-sm">₹{(Math.round(item.total * 0.09 * 100) / 100).toFixed(2)}</td>
+                    <td className="border border-slate-200 p-3 text-right text-sm">₹{(Math.round(item.total * 0.09 * 100) / 100).toFixed(2)}</td>
+                    <td className="border border-slate-200 p-3 text-right text-sm">₹0.00</td>
+                    <td className="border border-slate-200 p-3 text-right text-sm">₹0.00</td>
+                    <td className="border border-slate-200 p-3 text-right text-sm font-bold text-slate-900">
+                      ₹{(item.total + (Math.round(item.total * 0.09 * 100) / 100) * 2).toFixed(2)}
+                    </td>
+                    <td className="border border-slate-200 p-2 text-center">
                       <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => removeItem(item.id)}
-                        className="text-red-500 hover:text-red-700"
+                        aria-label={`Remove item ${index + 1}`}
+                        className="text-red-600 hover:bg-red-50 hover:text-red-700"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -278,77 +326,72 @@ export default function GstBill() {
                 ))}
               </tbody>
             </table>
-            <Button
-              onClick={addItem}
-              variant="outline"
-              className="mt-2 w-full"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add row
-            </Button>
-          </div>
+            </div>
+          </section>
 
           {/* Summary */}
-          <div className="space-y-2 mb-6">
-            <div>
-              <Label className="font-semibold">TOTAL AMOUNT IN WORDS</Label>
-              <div className="mt-1 p-2 bg-gray-100 rounded">
-                {getAmountInWords(totals.grandTotal)}
+          <section className="grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 lg:grid-cols-[1fr_0.8fr]">
+            <div className="rounded-md border border-slate-200 bg-white p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Amount in words</p>
+              <p className="mt-2 text-sm font-semibold text-slate-800">{getAmountInWords(totals.grandTotal)}</p>
+              <div className="mt-6 border-t border-slate-200 pt-4 text-center">
+                <p className="text-sm font-semibold text-slate-700">For {settings.name}</p>
+                <p className="mt-8 border-t border-slate-300 pt-2 text-xs text-slate-500">Authorised Signatory</p>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label className="font-semibold">Sub Total</Label>
-                <div className="mt-1 p-2 bg-gray-100 rounded text-right">₹{totals.subTotal.toFixed(2)}</div>
+            <div className="overflow-hidden rounded-md border border-slate-200 bg-white">
+              <div className="flex justify-between border-b border-slate-200 px-4 py-3 text-sm">
+                <span className="text-slate-600">Taxable subtotal</span>
+                <span className="font-semibold text-slate-900">₹{totals.subTotal.toFixed(2)}</span>
               </div>
-              <div>
-                <Label className="font-semibold">SGST 9%</Label>
-                <div className="mt-1 p-2 bg-gray-100 rounded text-right">₹{totals.sgst.toFixed(2)}</div>
+              <div className="flex justify-between border-b border-slate-200 px-4 py-3 text-sm">
+                <span className="text-slate-600">CGST 9%</span>
+                <span className="font-semibold text-slate-900">₹{totals.cgst.toFixed(2)}</span>
               </div>
-              <div>
-                <Label className="font-semibold">CGST 9%</Label>
-                <div className="mt-1 p-2 bg-gray-100 rounded text-right">₹{totals.cgst.toFixed(2)}</div>
+              <div className="flex justify-between border-b border-slate-200 px-4 py-3 text-sm">
+                <span className="text-slate-600">SGST 9%</span>
+                <span className="font-semibold text-slate-900">₹{totals.sgst.toFixed(2)}</span>
               </div>
-              <div>
-                <Label className="font-semibold">IGST %</Label>
-                <div className="mt-1 p-2 bg-gray-100 rounded text-right">₹0.00</div>
+              <div className="flex justify-between border-b border-slate-200 px-4 py-3 text-sm">
+                <span className="text-slate-600">IGST</span>
+                <span className="font-semibold text-slate-900">₹0.00</span>
               </div>
-              <div className="col-span-2">
-                <Label className="font-bold text-lg">Grand Total</Label>
-                <div className="mt-1 p-2 bg-gray-100 rounded text-right font-bold text-lg">₹{totals.grandTotal.toFixed(2)}</div>
+              <div className="flex justify-between border-b border-slate-200 px-4 py-3 text-sm">
+                <span className="text-slate-600">CESS</span>
+                <span className="font-semibold text-slate-900">₹0.00</span>
+              </div>
+              <div className="flex justify-between bg-slate-900 px-4 py-4 text-white">
+                <span className="font-bold uppercase tracking-wide">Final Amount</span>
+                <span className="text-lg font-extrabold">₹{totals.grandTotal.toFixed(2)}</span>
               </div>
             </div>
-          </div>
+          </section>
 
           {/* Footer */}
-          <div className="mt-8 pt-4 border-t border-gray-300">
-            <div className="text-center">
-              <p className="font-semibold">For {settings.name}</p>
-              <div className="mt-8">
-                <p>Authorised Signatory</p>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+            <p className="text-xs text-slate-500">Review the bill details before printing.</p>
+            <div className="flex gap-3">
+              <Button variant="outline" onClick={() => navigate('/invoices')} className="border-slate-300">
+                Back to Invoices
+              </Button>
+              <Button onClick={handlePrint} className="bg-sky-700 text-white hover:bg-sky-800">
+                Print / Preview
+              </Button>
             </div>
           </div>
-
-          {/* Action Buttons */}
-          <div className="flex gap-4 mt-8">
-            <Button onClick={handlePrint}>
-              Print
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/invoices')}>
-              Back to Invoices
-            </Button>
           </div>
         </div>
 
         {/* Print Dialog */}
         {showPrintDialog && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
-              <h3 className="text-lg font-bold mb-4">Select Print Mode</h3>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+            <div className="mx-4 w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl">
+              <p className="text-xs font-bold uppercase tracking-widest text-sky-700">Print settings</p>
+              <h3 className="mb-1 mt-1 text-xl font-bold text-slate-900">Select print mode</h3>
+              <p className="mb-5 text-sm text-slate-500">Choose a paper size for this GST bill.</p>
               <div className="space-y-4">
-                <div className="flex items-center gap-3">
+                <label htmlFor="a4" className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${printMode === 'a4' ? 'border-sky-600 bg-sky-50' : 'border-slate-200'}`}>
                   <input
                     type="radio"
                     id="a4"
@@ -356,14 +399,14 @@ export default function GstBill() {
                     value="a4"
                     checked={printMode === 'a4'}
                     onChange={(e) => setPrintMode(e.target.value as 'a4' | 'thermal')}
-                    className="w-4 h-4"
+                    className="mt-1 h-4 w-4 accent-sky-700"
                   />
-                  <label htmlFor="a4" className="text-sm">
+                  <span className="text-sm">
                     <span className="font-semibold">A4 Sheet</span>
-                    <p className="text-gray-500 text-xs">Standard A4 paper print</p>
-                  </label>
-                </div>
-                <div className="flex items-center gap-3">
+                    <span className="mt-1 block text-xs text-slate-500">Standard A4 paper print</span>
+                  </span>
+                </label>
+                <label htmlFor="thermal" className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${printMode === 'thermal' ? 'border-sky-600 bg-sky-50' : 'border-slate-200'}`}>
                   <input
                     type="radio"
                     id="thermal"
@@ -371,13 +414,13 @@ export default function GstBill() {
                     value="thermal"
                     checked={printMode === 'thermal'}
                     onChange={(e) => setPrintMode(e.target.value as 'a4' | 'thermal')}
-                    className="w-4 h-4"
+                    className="mt-1 h-4 w-4 accent-sky-700"
                   />
-                  <label htmlFor="thermal" className="text-sm">
+                  <span className="text-sm">
                     <span className="font-semibold">Thermal Print (4 inch)</span>
-                    <p className="text-gray-500 text-xs">For thermal printers (4 inch width)</p>
-                  </label>
-                </div>
+                    <span className="mt-1 block text-xs text-slate-500">For 4-inch thermal printers</span>
+                  </span>
+                </label>
               </div>
               <div className="flex gap-3 mt-6">
                 <Button onClick={confirmPrint} className="flex-1">

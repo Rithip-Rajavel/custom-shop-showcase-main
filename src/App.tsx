@@ -98,6 +98,11 @@ const App = () => (
                   <EwayBillList />
                 </ProtectedRoute>
               } />
+              <Route path="/eway-bills/:id/preview" element={
+                <ProtectedRoute requiredPermission="invoices">
+                  <EwayBillPreview />
+                </ProtectedRoute>
+              } />
               <Route path="/invoices/:invoiceId/eway-bill/preview/:mode" element={
                 <ProtectedRoute requiredPermission="invoices">
                   <EwayBillPreview />

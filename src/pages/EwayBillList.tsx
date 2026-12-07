@@ -30,8 +30,15 @@ interface EwayBill {
   sgstAmount: number;
   cgstAmount: number;
   igstAmount: number;
-  grandTotal: number;
+  grandTotal?: number | null;
+  totalInvoiceAmount?: number | null;
 }
+
+const formatEwayBillTotal = (bill: EwayBill): string => {
+  const total = bill.grandTotal ?? bill.totalInvoiceAmount;
+  const amount = Number(total);
+  return total == null || !Number.isFinite(amount) ? '-' : `₹${amount.toFixed(2)}`;
+};
 
 export default function EwayBillList() {
   const navigate = useNavigate();
@@ -201,7 +208,7 @@ export default function EwayBillList() {
                     </td>
                     <td className="border border-gray-300 p-3">{getStatusBadge(bill.status)}</td>
                     <td className="border border-gray-300 p-3 text-right font-medium">
-                      ₹{bill.grandTotal.toFixed(2)}
+                      {formatEwayBillTotal(bill)}
                     </td>
                     <td className="border border-gray-300 p-3">
                       <div className="flex justify-center gap-2">

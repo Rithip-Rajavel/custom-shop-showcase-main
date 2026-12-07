@@ -54,6 +54,7 @@ export default function Billing() {
   const [showAddProductModal, setShowAddProductModal] = useState(false);
   const [newProductName, setNewProductName] = useState('');
   const [billDiscount, setBillDiscount] = useState(0);
+  const [billDiscountPercentage, setBillDiscountPercentage] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
   const [hasManuallyEditedAmount, setHasManuallyEditedAmount] = useState(false);
   const [invoiceForPrint, setInvoiceForPrint] = useState<Invoice | null>(null);
@@ -128,6 +129,12 @@ export default function Billing() {
           setEditingInvoiceId(invoiceData.id);
           setBillItems(invoiceData.items || []);
           setBillDiscount(invoiceData.totalDiscount || 0);
+          const invoiceMaxDiscount = (invoiceData.subtotal || 0) + (invoiceData.totalGst || 0);
+          setBillDiscountPercentage(
+            invoiceMaxDiscount > 0
+              ? ((invoiceData.totalDiscount || 0) / invoiceMaxDiscount) * 100
+              : 0
+          );
           setAmountPaid(invoiceData.amountPaid || 0);
           setPaymentMethod(invoiceData.paymentMethod || 'cash');
           setBillNotes(invoiceData.notes || '');
@@ -361,6 +368,7 @@ export default function Billing() {
     setSelectedCustomer(customers.find((c) => c.id === 'walk-in') || null);
     setPaymentMethod('cash');
     setBillDiscount(0);
+    setBillDiscountPercentage(0);
     setAmountPaid(0);
     setHasManuallyEditedAmount(false);
     setEndCustomerName('');
@@ -400,6 +408,13 @@ export default function Billing() {
     const calculatedTotals = calculateTotals();
     setTotals(calculatedTotals);
   }, [calculateTotals]);
+
+  useEffect(() => {
+    const maxDiscount = totals.subtotal + totals.totalGst;
+    setBillDiscountPercentage(
+      maxDiscount > 0 ? (Math.min(billDiscount, maxDiscount) / maxDiscount) * 100 : 0
+    );
+  }, [billDiscount, totals.subtotal, totals.totalGst]);
 
   // Print rough bill WITHOUT saving - just print and keep the page
   const handlePrintRoughBill = async () => {
@@ -657,6 +672,16 @@ export default function Billing() {
     setBillItems(bill.items);
     setPaymentMethod(bill.paymentMethod);
     setBillDiscount(bill.billDiscount);
+    const pendingMaxDiscount = bill.items.reduce((sum, item) => {
+      if (item.customTotal != null) return sum + item.customTotal;
+      const baseAmount = calculateItemBaseAmount(item);
+      return sum + baseAmount + (item.customTotal == null ? item.gstAmount : 0);
+    }, 0);
+    setBillDiscountPercentage(
+      pendingMaxDiscount > 0
+        ? (Math.min(bill.billDiscount, pendingMaxDiscount) / pendingMaxDiscount) * 100
+        : 0
+    );
     setAmountPaid(bill.amountPaid);
     setHasManuallyEditedAmount(bill.amountPaid > 0);
     setEndCustomerName(bill.endCustomerName);
@@ -977,25 +1002,50 @@ export default function Billing() {
 
               {/* Discount */}
               <div className="space-y-2 pt-2 border-t border-border">
-                <Label htmlFor="billDiscount" className="text-sm text-muted-foreground">Discount (₹)</Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="billDiscount"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={billDiscount}
-                    onChange={(e) => {
-                      const value = parseFloat(e.target.value) || 0;
-                      if (value < 0) return;
-                      const maxDiscount = totals.subtotal + totals.totalGst;
-                      if (value > maxDiscount) { setBillDiscount(maxDiscount); return; }
-                      setBillDiscount(value);
-                    }}
-                    className="h-9"
-                    placeholder="0"
-                    disabled={isViewMode}
-                  />
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <Label htmlFor="billDiscount" className="text-sm text-muted-foreground">Discount (₹)</Label>
+                    <Input
+                      id="billDiscount"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={billDiscount}
+                      onChange={(e) => {
+                        const value = parseFloat(e.target.value) || 0;
+                        if (value < 0) return;
+                        const maxDiscount = totals.subtotal + totals.totalGst;
+                        const amount = value > maxDiscount ? maxDiscount : value;
+                        setBillDiscount(amount);
+                        setBillDiscountPercentage(maxDiscount > 0 ? (amount / maxDiscount) * 100 : 0);
+                      }}
+                      className="h-9"
+                      placeholder="0"
+                      disabled={isViewMode}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="billDiscountPercentage" className="text-sm text-muted-foreground">Discount (%)</Label>
+                    <Input
+                      id="billDiscountPercentage"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.01"
+                      value={billDiscountPercentage}
+                      onChange={(e) => {
+                        const value = parseFloat(e.target.value) || 0;
+                        if (value < 0) return;
+                        const percentage = Math.min(value, 100);
+                        const maxDiscount = totals.subtotal + totals.totalGst;
+                        setBillDiscountPercentage(percentage);
+                        setBillDiscount((maxDiscount * percentage) / 100);
+                      }}
+                      className="h-9"
+                      placeholder="0"
+                      disabled={isViewMode}
+                    />
+                  </div>
                 </div>
                 {billDiscount > 0 && (
                   <div className="flex justify-between text-sm">

@@ -22,8 +22,31 @@ interface GoodsItem {
   productName: string;
   quantity: number;
   taxableAmount: number;
-  taxRate: string;
+  taxRate?: string | null;
 }
+
+const amountOrZero = (value: number | null | undefined) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0;
+
+const formatAmount = (value: number) => amountOrZero(value).toFixed(2);
+
+const getGoodsItemTaxAmounts = (item: GoodsItem) => {
+  const taxableAmount = amountOrZero(item.taxableAmount);
+  const rates = (item.taxRate ?? '').split('+').slice(0, 4).map((rate) => {
+    if (rate.trim().toUpperCase() === 'NE') return 0;
+    const parsedRate = Number.parseFloat(rate);
+    return Number.isFinite(parsedRate) ? parsedRate : 0;
+  });
+  const [cgstRate = 0, sgstRate = 0, igstRate = 0, cessRate = 0] = rates;
+  const calculateTax = (rate: number) => Math.round(taxableAmount * rate) / 100;
+
+  return {
+    cgst: calculateTax(cgstRate),
+    sgst: calculateTax(sgstRate),
+    igst: calculateTax(igstRate),
+    cess: calculateTax(cessRate),
+  };
+};
 
 interface EwayBillData {
   id: string;
@@ -33,11 +56,15 @@ interface EwayBillData {
   generatedBy: string;
   validUpto: string;
   status: 'draft' | 'generated' | 'cancelled';
-  subtotal: number;
-  sgstAmount: number;
-  cgstAmount: number;
-  igstAmount: number;
-  grandTotal: number;
+  subtotal?: number | null;
+  taxableAmount?: number | null;
+  sgstAmount?: number | null;
+  cgstAmount?: number | null;
+  igstAmount?: number | null;
+  cessAmount?: number | null;
+  otherAmount?: number | null;
+  grandTotal?: number | null;
+  totalInvoiceAmount?: number | null;
   mode: string;
   type: string;
   documentType: string;
@@ -128,15 +155,43 @@ export default function EwayBillPreview() {
   };
 
   const calculateTotals = () => {
-    if (!billData) return { taxable: 0, cgst: 0, sgst: 0, igst: 0, cess: 0, other: 0, total: 0 };
+    if (!billData) return { taxable: 0, actual: 0, cgst: 0, sgst: 0, igst: 0, cess: 0, other: 0, total: 0 };
+    const goodsTotals = billData.goodsDetails.reduce((sum, item) => {
+      const taxableAmount = amountOrZero(item.taxableAmount);
+      const taxes = getGoodsItemTaxAmounts(item);
+      return {
+        taxable: sum.taxable + taxableAmount,
+        actual: sum.actual + taxableAmount + taxes.cgst + taxes.sgst + taxes.igst + taxes.cess,
+        cgst: sum.cgst + taxes.cgst,
+        sgst: sum.sgst + taxes.sgst,
+        igst: sum.igst + taxes.igst,
+        cess: sum.cess + taxes.cess,
+      };
+    }, { taxable: 0, actual: 0, cgst: 0, sgst: 0, igst: 0, cess: 0 });
+    const hasGoodsDetails = billData.goodsDetails.length > 0;
+    const taxable = hasGoodsDetails
+      ? goodsTotals.taxable
+      : amountOrZero(billData.taxableAmount ?? billData.subtotal);
+    const cgst = hasGoodsDetails ? goodsTotals.cgst : amountOrZero(billData.cgstAmount);
+    const sgst = hasGoodsDetails ? goodsTotals.sgst : amountOrZero(billData.sgstAmount);
+    const igst = hasGoodsDetails ? goodsTotals.igst : amountOrZero(billData.igstAmount);
+    const cess = hasGoodsDetails ? goodsTotals.cess : amountOrZero(billData.cessAmount);
+    const other = amountOrZero(billData.otherAmount);
+    const actual = hasGoodsDetails
+      ? goodsTotals.actual
+      : taxable + cgst + sgst + igst + cess;
+
     return {
-      taxable: billData.subtotal,
-      cgst: billData.cgstAmount,
-      sgst: billData.sgstAmount,
-      igst: billData.igstAmount,
-      cess: 0,
-      other: 0,
-      total: billData.grandTotal
+      taxable,
+      actual,
+      cgst,
+      sgst,
+      igst,
+      cess,
+      other,
+      total: hasGoodsDetails
+        ? actual + other
+        : amountOrZero(billData.totalInvoiceAmount ?? billData.grandTotal)
     };
   };
 
@@ -358,20 +413,36 @@ export default function EwayBillPreview() {
                     <th className="border border-gray-300 p-2">HSN Code</th>
                     <th className="border border-gray-300 p-2">Product Name & Desc.</th>
                     <th className="border border-gray-300 p-2">Quantity</th>
-                    <th className="border border-gray-300 p-2">Taxable Amount (Rs.)</th>
-                    <th className="border border-gray-300 p-2">Tax Rate</th>
+                    <th className="border border-gray-300 p-2">Item Cost (Rs.)</th>
+                    <th className="border border-gray-300 p-2">Actual Amount (Rs.)</th>
+                    <th className="border border-gray-300 p-2">CGST Amt</th>
+                    <th className="border border-gray-300 p-2">SGST Amt</th>
+                    <th className="border border-gray-300 p-2">IGST Amt</th>
+                    <th className="border border-gray-300 p-2">CESS Amt</th>
+                    <th className="border border-gray-300 p-2">Final Amount (Rs.)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {billData.goodsDetails.map((item, index) => (
-                    <tr key={index}>
-                      <td className="border border-gray-300 p-2">{item.hsnCode}</td>
-                      <td className="border border-gray-300 p-2">{item.productName}</td>
-                      <td className="border border-gray-300 p-2">{item.quantity.toFixed(2)}</td>
-                      <td className="border border-gray-300 p-2 text-right">{item.taxableAmount.toFixed(2)}</td>
-                      <td className="border border-gray-300 p-2">{item.taxRate}</td>
-                    </tr>
-                  ))}
+                  {billData.goodsDetails.map((item, index) => {
+                    const taxes = getGoodsItemTaxAmounts(item);
+                    const taxableAmount = amountOrZero(item.taxableAmount);
+                    const productCost = item.quantity > 0 ? taxableAmount / item.quantity : 0;
+                    const actualAmount = taxableAmount + taxes.cgst + taxes.sgst + taxes.igst + taxes.cess;
+                    return (
+                      <tr key={index}>
+                        <td className="border border-gray-300 p-2">{item.hsnCode}</td>
+                        <td className="border border-gray-300 p-2">{item.productName}</td>
+                        <td className="border border-gray-300 p-2">{formatAmount(item.quantity)}</td>
+                        <td className="border border-gray-300 p-2 text-right">{formatAmount(productCost)}</td>
+                        <td className="border border-gray-300 p-2 text-right">{formatAmount(taxableAmount)}</td>
+                        <td className="border border-gray-300 p-2 text-right">{formatAmount(taxes.cgst)}</td>
+                        <td className="border border-gray-300 p-2 text-right">{formatAmount(taxes.sgst)}</td>
+                        <td className="border border-gray-300 p-2 text-right">{formatAmount(taxes.igst)}</td>
+                        <td className="border border-gray-300 p-2 text-right">{formatAmount(taxes.cess)}</td>
+                        <td className="border border-gray-300 p-2 text-right">{formatAmount(actualAmount)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
