@@ -1,5 +1,6 @@
 //const BASE_URL = '/selvahardware';
-const BASE_URL = 'http://localhost:5090/selvahardware';
+// const BASE_URL = 'http://localhost:5090/selvahardware';
+const BASE_URL = window.location.origin
 const TOKEN_KEY = 'shiva-jwt-token';
 
 function getToken(): string | null {
