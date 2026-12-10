@@ -13,9 +13,10 @@ interface BillItemRowProps {
   item: BillItem;
   onUpdate: (id: string, updates: Partial<BillItem>) => void;
   onRemove: (id: string) => void;
+  showTaxControls?: boolean;
 }
 
-export function BillItemRow({ item, onUpdate, onRemove }: BillItemRowProps) {
+export function BillItemRow({ item, onUpdate, onRemove, showTaxControls = true }: BillItemRowProps) {
   const [isCustomTotal, setIsCustomTotal] = useState(item.customTotal !== undefined);
   const [showChangePriceModal, setShowChangePriceModal] = useState(false);
 
@@ -220,30 +221,36 @@ export function BillItemRow({ item, onUpdate, onRemove }: BillItemRowProps) {
           )}
         </td>
         <td className="p-3 text-center">
-          <div className="flex items-center justify-center gap-1">
-            <Select
-              value={item.withTax ? 'with' : 'without'}
-              onValueChange={handleTaxToggle}
-            >
-              <SelectTrigger className="w-20 h-8 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="with">With Tax</SelectItem>
-                <SelectItem value="without">No Tax</SelectItem>
-              </SelectContent>
-            </Select>
-            {item.withTax && (
-              <Input
-                type="number"
-                min="0"
-                max="100"
-                value={item.gstPercentage}
-                onChange={(e) => handleGstChange(e.target.value)}
-                className="w-14 h-8 text-xs"
-              />
-            )}
-          </div>
+          {showTaxControls ? (
+            <div className="flex items-center justify-center gap-1">
+              <Select
+                value={item.withTax ? 'with' : 'without'}
+                onValueChange={handleTaxToggle}
+              >
+                <SelectTrigger className="w-20 h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="with">With Tax</SelectItem>
+                  <SelectItem value="without">No Tax</SelectItem>
+                </SelectContent>
+              </Select>
+              {item.withTax && (
+                <Input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={item.gstPercentage}
+                  onChange={(e) => handleGstChange(e.target.value)}
+                  className="w-14 h-8 text-xs"
+                />
+              )}
+            </div>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              {item.withTax ? `${item.gstPercentage}% GST` : 'No tax'}
+            </span>
+          )}
         </td>
         <td className="p-3 text-right">
           <div className="flex items-center justify-end gap-1">

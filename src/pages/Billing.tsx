@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Printer, Save, Trash2, CreditCard, Banknote, Smartphone, Clock, HardHat, User, FileText } from 'lucide-react';
+import { Printer, Save, Trash2, CreditCard, Banknote, Smartphone, Clock, HardHat, User, FileText, MoreHorizontal, ChevronDown } from 'lucide-react';
 import { MainLayout } from '@/components/layout/MainLayout';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ProductSearch } from '@/components/billing/ProductSearch';
@@ -31,6 +31,13 @@ import { BillItem, Customer, Product, PaymentMethod, Invoice } from '@/types';
 import { generateId, formatCurrency, calculateDiscountPercentage } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { useReactToPrint } from 'react-to-print';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 export default function Billing() {
   const [searchParams] = useSearchParams();
@@ -56,7 +63,7 @@ export default function Billing() {
   const [billDiscount, setBillDiscount] = useState(0);
   const [billDiscountPercentage, setBillDiscountPercentage] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
-  const [hasManuallyEditedAmount, setHasManuallyEditedAmount] = useState(false);
+  const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [invoiceForPrint, setInvoiceForPrint] = useState<Invoice | null>(null);
   const [isRoughDraft, setIsRoughDraft] = useState(false);
   const [activePendingBillId, setActivePendingBillId] = useState<string | undefined>();
@@ -370,7 +377,8 @@ export default function Billing() {
     setBillDiscount(0);
     setBillDiscountPercentage(0);
     setAmountPaid(0);
-    setHasManuallyEditedAmount(false);
+    setNextPayDate('');
+    setShowAdvancedOptions(false);
     setEndCustomerName('');
     setCommission(0);
     setCommissionPercentage(0);
@@ -488,7 +496,9 @@ export default function Billing() {
       return null;
     }
 
-    const finalAmountPaid = amountPaid > 0 ? amountPaid : totals.grandTotal;
+    const finalAmountPaid = paymentMethod === 'credit'
+      ? Math.min(Math.max(amountPaid, 0), totals.grandTotal)
+      : totals.grandTotal;
     const balance = totals.grandTotal - finalAmountPaid;
 
     // Check if selected customer (contractor) is purchasing for a linked customer
@@ -652,7 +662,7 @@ export default function Billing() {
     toast({ title: 'Invoice Saved', description: `Invoice ${invoice.invoiceNumber} has been created` });
     clearBill();
     return invoice;
-  }, [billItems, selectedCustomer, paymentMethod, calculateTotals, addInvoice, addBillingTransaction, settings.invoicePrefix, updateStock, toast, endCustomerName, commission, isContractor, updatePriceMappingsFromInvoice, addCommission, amountPaid, activePendingBillId, removePendingBill, selectedLinkedCustomer]);
+  }, [billItems, selectedCustomer, paymentMethod, calculateTotals, totals, addInvoice, addBillingTransaction, settings.invoicePrefix, updateStock, toast, endCustomerName, commission, isContractor, updatePriceMappingsFromInvoice, addCommission, amountPaid, activePendingBillId, removePendingBill, selectedLinkedCustomer, editingInvoiceId, nextPayDate]);
 
   const handleSaveOnly = async () => { await handleSaveInvoice(); };
 
@@ -683,7 +693,7 @@ export default function Billing() {
         : 0
     );
     setAmountPaid(bill.amountPaid);
-    setHasManuallyEditedAmount(bill.amountPaid > 0);
+    setShowAdvancedOptions(false);
     setEndCustomerName(bill.endCustomerName);
     setCommission(bill.commission);
     setCommissionPercentage(0);
@@ -713,6 +723,16 @@ export default function Billing() {
     { value: 'upi', label: 'UPI', icon: Smartphone },
     { value: 'credit', label: 'Credit', icon: Clock },
   ];
+
+  const handlePaymentMethodChange = (method: PaymentMethod) => {
+    setPaymentMethod(method);
+    if (method === 'credit') {
+      setAmountPaid(0);
+    } else {
+      setAmountPaid(totals.grandTotal);
+      setNextPayDate('');
+    }
+  };
 
   return (
     <MainLayout>
@@ -878,7 +898,13 @@ export default function Billing() {
                     </thead>
                     <tbody>
                       {billItems.map((item) => (
-                        <BillItemRow key={item.id} item={item} onUpdate={updateBillItem} onRemove={removeBillItem} />
+                        <BillItemRow
+                          key={item.id}
+                          item={item}
+                          onUpdate={updateBillItem}
+                          onRemove={removeBillItem}
+                          showTaxControls={showAdvancedOptions}
+                        />
                       ))}
                     </tbody>
                   </table>
@@ -902,7 +928,7 @@ export default function Billing() {
               {paymentMethods.map((method) => (
                 <button
                   key={method.value}
-                  onClick={() => setPaymentMethod(method.value)}
+                  onClick={() => handlePaymentMethodChange(method.value)}
                   disabled={isViewMode}
                   className={`flex items-center justify-center gap-2 p-3 rounded-lg border transition-colors ${paymentMethod === method.value
                     ? 'bg-primary text-primary-foreground border-primary'
@@ -1000,60 +1026,12 @@ export default function Billing() {
                 <span>{formatCurrency(totals.totalGst)}</span>
               </div>
 
-              {/* Discount */}
-              <div className="space-y-2 pt-2 border-t border-border">
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label htmlFor="billDiscount" className="text-sm text-muted-foreground">Discount (₹)</Label>
-                    <Input
-                      id="billDiscount"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={billDiscount}
-                      onChange={(e) => {
-                        const value = parseFloat(e.target.value) || 0;
-                        if (value < 0) return;
-                        const maxDiscount = totals.subtotal + totals.totalGst;
-                        const amount = value > maxDiscount ? maxDiscount : value;
-                        setBillDiscount(amount);
-                        setBillDiscountPercentage(maxDiscount > 0 ? (amount / maxDiscount) * 100 : 0);
-                      }}
-                      className="h-9"
-                      placeholder="0"
-                      disabled={isViewMode}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="billDiscountPercentage" className="text-sm text-muted-foreground">Discount (%)</Label>
-                    <Input
-                      id="billDiscountPercentage"
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      value={billDiscountPercentage}
-                      onChange={(e) => {
-                        const value = parseFloat(e.target.value) || 0;
-                        if (value < 0) return;
-                        const percentage = Math.min(value, 100);
-                        const maxDiscount = totals.subtotal + totals.totalGst;
-                        setBillDiscountPercentage(percentage);
-                        setBillDiscount((maxDiscount * percentage) / 100);
-                      }}
-                      className="h-9"
-                      placeholder="0"
-                      disabled={isViewMode}
-                    />
-                  </div>
+              {billDiscount > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Discount</span>
+                  <span>-{formatCurrency(billDiscount)}</span>
                 </div>
-                {billDiscount > 0 && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Discount Percentage</span>
-                    <span>{totals.discountPercentage.toFixed(1)}%</span>
-                  </div>
-                )}
-              </div>
+              )}
 
               <div className="border-t border-border pt-3">
                 <div className="flex justify-between">
@@ -1062,30 +1040,95 @@ export default function Billing() {
                 </div>
               </div>
 
-              {/* Amount Paid */}
-              <div className="space-y-2 pt-2 border-t border-border">
-                <Label htmlFor="amountPaid" className="text-sm text-muted-foreground">Amount Paid (₹)</Label>
-                <Input
-                  id="amountPaid"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={amountPaid}
-                  onChange={(e) => {
-                    const value = parseFloat(e.target.value) || 0;
-                    setAmountPaid(value);
-                    setHasManuallyEditedAmount(true);
-                  }}
-                  className="h-9"
-                  placeholder="0"
-                  disabled={isViewMode}
-                />
-              </div>
+              <Collapsible open={showAdvancedOptions} onOpenChange={setShowAdvancedOptions}>
+                <div className="border-t border-border pt-2">
+                  <CollapsibleTrigger asChild>
+                    <Button type="button" variant="ghost" className="w-full justify-between px-2">
+                      <span>
+                        More options
+                        {(billDiscount > 0 || billItems.some((item) => item.withTax)) && (
+                          <span className="ml-2 text-xs text-muted-foreground">Discount / tax settings applied</span>
+                        )}
+                      </span>
+                      <ChevronDown className={`h-4 w-4 transition-transform ${showAdvancedOptions ? 'rotate-180' : ''}`} />
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="space-y-3 pt-3">
+                    <p className="text-xs text-muted-foreground">
+                      Set a bill discount or adjust tax on individual products.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <Label htmlFor="billDiscount" className="text-sm text-muted-foreground">Discount (₹)</Label>
+                        <Input
+                          id="billDiscount"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={billDiscount}
+                          onChange={(e) => {
+                            const value = parseFloat(e.target.value) || 0;
+                            if (value < 0) return;
+                            const maxDiscount = totals.subtotal + totals.totalGst;
+                            const amount = value > maxDiscount ? maxDiscount : value;
+                            setBillDiscount(amount);
+                            setBillDiscountPercentage(maxDiscount > 0 ? (amount / maxDiscount) * 100 : 0);
+                          }}
+                          className="h-9"
+                          placeholder="0"
+                          disabled={isViewMode}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="billDiscountPercentage" className="text-sm text-muted-foreground">Discount (%)</Label>
+                        <Input
+                          id="billDiscountPercentage"
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.01"
+                          value={billDiscountPercentage}
+                          onChange={(e) => {
+                            const value = parseFloat(e.target.value) || 0;
+                            if (value < 0) return;
+                            const percentage = Math.min(value, 100);
+                            const maxDiscount = totals.subtotal + totals.totalGst;
+                            setBillDiscountPercentage(percentage);
+                            setBillDiscount((maxDiscount * percentage) / 100);
+                          }}
+                          className="h-9"
+                          placeholder="0"
+                          disabled={isViewMode}
+                        />
+                      </div>
+                    </div>
+                  </CollapsibleContent>
+                </div>
+              </Collapsible>
 
-              {/* Next Pay Date - Show when not fully paid */}
-              {totals.grandTotal > amountPaid && (
-                <div className="space-y-2 pt-2 border-t border-border">
-                  <Label htmlFor="nextPayDate" className="text-sm text-muted-foreground">Next Pay Date</Label>
+              {paymentMethod === 'credit' && (
+                <div className="space-y-3 border-t border-border pt-3">
+                  <div className="space-y-2">
+                    <Label htmlFor="amountPaid" className="text-sm text-muted-foreground">Amount Paid (₹)</Label>
+                    <Input
+                      id="amountPaid"
+                      type="number"
+                      min="0"
+                      max={totals.grandTotal}
+                      step="0.01"
+                      value={amountPaid}
+                      onChange={(e) => {
+                        const value = parseFloat(e.target.value) || 0;
+                        setAmountPaid(Math.min(Math.max(value, 0), totals.grandTotal));
+                      }}
+                      className="h-9"
+                      placeholder="0"
+                      disabled={isViewMode}
+                    />
+                  </div>
+                  {totals.grandTotal > amountPaid && (
+                    <div className="space-y-2">
+                      <Label htmlFor="nextPayDate" className="text-sm text-muted-foreground">Next Pay Date</Label>
                   <Input
                     id="nextPayDate"
                     type="date"
@@ -1094,34 +1137,50 @@ export default function Billing() {
                     className="h-9"
                     disabled={isViewMode}
                   />
-                </div>
-              )}
-              {amountPaid > 0 && amountPaid < totals.grandTotal && (
-                <div className="flex justify-between text-sm pt-2 border-t border-border">
-                  <span className="text-muted-foreground">Balance Due</span>
-                  <span className="text-destructive font-medium">{formatCurrency(totals.grandTotal - amountPaid)}</span>
+                    </div>
+                  )}
+                  {totals.grandTotal > amountPaid && (
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Balance Due</span>
+                      <span className="text-destructive font-medium">{formatCurrency(totals.grandTotal - amountPaid)}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* Actions */}
-              <div className="space-y-2">
-                <Button onClick={handleSaveOnly} className="w-full gap-2" size="lg" disabled={isViewMode}>
+              <div className="flex gap-2 pt-2">
+                <Button onClick={handleSaveOnly} className="flex-1 gap-2" size="lg" disabled={isViewMode}>
                   <Save size={18} />
-                  Save Invoice
+                  Save Bill
                 </Button>
-                <Button onClick={handlePrintFinalBill} variant="outline" className="w-full gap-2" size="lg" disabled={isViewMode}>
-                  <Printer size={18} />
-                  Save & Print Final Bill
-                </Button>
-                <Button onClick={handlePrintRoughBill} variant="outline" className="w-full gap-2 border-dashed" size="lg" disabled={isViewMode}>
-                  <FileText size={18} />
-                  Print Rough Bill
-                </Button>
-                <Button onClick={() => clearBill(true)} variant="ghost" className="w-full gap-2 text-destructive hover:text-destructive" disabled={isViewMode}>
-                  <Trash2 size={18} />
-                  Clear Bill
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" variant="outline" size="lg" aria-label="More billing actions" disabled={isViewMode}>
+                      <MoreHorizontal size={18} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => { void handlePrintFinalBill(); }}>
+                      <Printer className="mr-2 h-4 w-4" />
+                      Save & print final bill
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => { void handlePrintRoughBill(); }}>
+                      <FileText className="mr-2 h-4 w-4" />
+                      Print rough bill
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
+              <Button
+                onClick={() => clearBill(true)}
+                variant="ghost"
+                size="sm"
+                className="w-full gap-2 text-destructive hover:text-destructive"
+                disabled={isViewMode}
+              >
+                <Trash2 size={16} />
+                Clear Bill
+              </Button>
             </div>
           </div>
         </div>
