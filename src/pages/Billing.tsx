@@ -1129,14 +1129,14 @@ export default function Billing() {
                   {totals.grandTotal > amountPaid && (
                     <div className="space-y-2">
                       <Label htmlFor="nextPayDate" className="text-sm text-muted-foreground">Next Pay Date</Label>
-                  <Input
-                    id="nextPayDate"
-                    type="date"
-                    value={nextPayDate}
-                    onChange={(e) => setNextPayDate(e.target.value)}
-                    className="h-9"
-                    disabled={isViewMode}
-                  />
+                      <Input
+                        id="nextPayDate"
+                        type="date"
+                        value={nextPayDate}
+                        onChange={(e) => setNextPayDate(e.target.value)}
+                        className="h-9"
+                        disabled={isViewMode}
+                      />
                     </div>
                   )}
                   {totals.grandTotal > amountPaid && (
