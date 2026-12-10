@@ -1,6 +1,6 @@
 //const BASE_URL = '/selvahardware';
-// const BASE_URL = 'http://localhost:5090/selvahardware';
-const BASE_URL = window.location.origin
+const BASE_URL = 'http://localhost:5090';
+// const BASE_URL = window.location.origin
 const TOKEN_KEY = 'shiva-jwt-token';
 
 function getToken(): string | null {
@@ -400,4 +400,104 @@ export async function updateGstBill(id: string, gstBill: any) {
 
 export async function deleteGstBill(id: string) {
   return apiDelete<any>(`/api/gst-bills/${id}`);
+}
+
+// Dealer management API endpoints
+export async function getDealers() {
+  return apiGet<import('@/types').Dealer[]>('/api/dealers');
+}
+
+export async function getDealerById(id: string) {
+  return apiGet<import('@/types').Dealer>(`/api/dealers/${id}`);
+}
+
+export async function createDealer(dealer: import('@/types').DealerRequest) {
+  return apiPost<import('@/types').Dealer>('/api/dealers', dealer);
+}
+
+export async function updateDealer(id: string, dealer: import('@/types').DealerRequest) {
+  return apiPut<import('@/types').Dealer>(`/api/dealers/${id}`, dealer);
+}
+
+export async function deleteDealer(id: string) {
+  return apiDelete<void>(`/api/dealers/${id}`);
+}
+
+export async function getDealerBalance(id: string) {
+  return apiGet<import('@/types').DealerBalance>(`/api/dealers/${id}/balance`);
+}
+
+export async function getDealerInvoices(id?: string) {
+  return apiGet<import('@/types').DealerInvoice[]>(
+    id ? `/api/dealers/${id}/invoices` : '/api/dealer-invoices'
+  );
+}
+
+export async function createDealerInvoice(invoice: import('@/types').DealerInvoiceRequest) {
+  return apiPost<import('@/types').DealerInvoice>('/api/dealer-invoices', invoice);
+}
+
+export async function updateDealerInvoiceItems(
+  id: string,
+  request: {
+    items: import('@/types').DealerInvoiceItem[];
+    recalculateTotal: boolean;
+    updateStock: boolean;
+  },
+  replace = false,
+) {
+  const path = `/api/dealer-invoices/${id}/items`;
+  return replace
+    ? apiPut<import('@/types').DealerInvoice>(path, request)
+    : apiPost<import('@/types').DealerInvoice>(path, request);
+}
+
+export async function cancelDealerInvoice(id: string) {
+  return apiPost<import('@/types').DealerInvoice>(`/api/dealer-invoices/${id}/cancel`);
+}
+
+export async function getDealerPayments(id?: string) {
+  return apiGet<import('@/types').DealerPayment[]>(
+    id ? `/api/dealer-payments/dealer/${id}` : '/api/dealer-payments'
+  );
+}
+
+export async function createDealerPayment(
+  request: import('@/types').DealerPaymentRequest,
+  invoiceId?: string,
+) {
+  return apiPost<import('@/types').DealerPayment>(
+    invoiceId ? `/api/dealer-invoices/${invoiceId}/pay` : '/api/dealer-payments',
+    request,
+  );
+}
+
+export async function getDealerAudits(id?: string) {
+  return apiGet<import('@/types').DealerAuditLog[]>(
+    id ? `/api/dealers/${id}/audits` : '/api/dealers/audits'
+  );
+}
+
+export async function getDealerProductPriceAudits(productId: string) {
+  return apiGet<import('@/types').DealerProductPriceAudit[]>(
+    `/api/dealer-product-audits/product/${productId}`
+  );
+}
+
+export async function getDealerProductPriceSummary(productId: string) {
+  return apiGet<import('@/types').ProductPurchasePriceSummary>(
+    `/api/dealer-product-audits/product/${productId}/summary`
+  );
+}
+
+export async function getDealerProductAuditsByDealer(dealerId: string) {
+  return apiGet<import('@/types').DealerProductPriceAudit[]>(
+    `/api/dealer-product-audits/dealer/${dealerId}`
+  );
+}
+
+export async function recordDealerProductPriceAudit(
+  audit: import('@/types').DealerProductPriceAuditRequest,
+) {
+  return apiPost<import('@/types').DealerProductPriceAudit>('/api/dealer-product-audits', audit);
 }

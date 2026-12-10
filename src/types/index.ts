@@ -409,3 +409,199 @@ export interface UpdatePriceRequest {
   newPrice: number;
   notes?: string;
 }
+
+export interface Dealer {
+  id: string;
+  name: string;
+  shopName?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  gstNumber?: string;
+  balance: number;
+  totalPurchased: number;
+  totalPaid: number;
+  isActive: boolean;
+  notes?: string;
+  lastInvoiceDate?: string;
+  lastPaymentDate?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DealerRequest {
+  name: string;
+  phone: string;
+  shopName?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  gstNumber?: string;
+  initialBalance?: number;
+  isActive?: boolean;
+  notes?: string;
+}
+
+export interface DealerInvoiceItem {
+  id?: string;
+  dealerInvoiceId?: string;
+  productId: string;
+  productName?: string;
+  productCode?: string;
+  quantity: number;
+  unitPrice: number;
+  previousPrice?: number;
+  totalAmount?: number;
+  notes?: string;
+}
+
+export interface DealerInvoice {
+  id: string;
+  invoiceNumber: string;
+  dealerBillNumber?: string;
+  dealerId: string;
+  dealerName: string;
+  dealerShopName?: string;
+  invoiceDate: string;
+  dueDate?: string;
+  totalAmount: number;
+  amountPaid: number;
+  balance: number;
+  isPaid: boolean;
+  status: 'unpaid' | 'partial' | 'paid' | 'cancelled';
+  paymentMethod?: PaymentMethod;
+  hasItems: boolean;
+  notes?: string;
+  items: DealerInvoiceItem[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DealerInvoiceRequest {
+  dealerId: string;
+  dealerBillNumber?: string;
+  invoiceDate: string;
+  dueDate?: string;
+  totalAmount?: number;
+  amountPaid?: number;
+  isPaid?: boolean;
+  paymentMethod?: PaymentMethod;
+  notes?: string;
+  items?: DealerInvoiceItem[];
+  updateStock?: boolean;
+}
+
+export interface DealerPayment {
+  id: string;
+  dealerId: string;
+  dealerName: string;
+  dealerInvoiceId?: string;
+  invoiceNumber?: string;
+  amount: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  paymentMethod: PaymentMethod;
+  paymentDate: string;
+  referenceNumber?: string;
+  involvedItemsSummary?: string;
+  notes?: string;
+  performedByName?: string;
+  createdAt?: string;
+}
+
+export interface DealerPaymentRequest {
+  dealerId?: string;
+  dealerInvoiceId?: string;
+  amount: number;
+  paymentMethod: PaymentMethod;
+  paymentDate?: string;
+  referenceNumber?: string;
+  notes?: string;
+}
+
+export interface DealerBalance {
+  dealerId: string;
+  dealerName: string;
+  shopName?: string;
+  currentBalance: number;
+  totalPurchased: number;
+  totalPaid: number;
+  totalInvoices: number;
+  unpaidInvoicesCount: number;
+  partialInvoicesCount: number;
+  paidInvoicesCount: number;
+  lastInvoiceDate?: string;
+  lastPaymentDate?: string;
+}
+
+export interface DealerAuditLog {
+  id: string;
+  dealerId: string;
+  dealerName: string;
+  dealerInvoiceId?: string;
+  invoiceNumber?: string;
+  dealerPaymentId?: string;
+  actionType: string;
+  actionDescription?: string;
+  amount?: number;
+  balanceBefore?: number;
+  balanceAfter?: number;
+  paymentMethod?: string;
+  involvedDetails?: string;
+  eventDate: string;
+  notes?: string;
+  performedByName?: string;
+}
+
+export interface DealerProductPriceAudit {
+  id: string;
+  productId: string;
+  productName: string;
+  productCode?: string;
+  dealerId: string;
+  dealerName: string;
+  dealerShopName?: string;
+  dealerInvoiceId?: string;
+  invoiceNumber?: string;
+  quantity?: number;
+  oldPrice?: number;
+  newPrice: number;
+  priceChange?: number;
+  dealerOldPrice?: number;
+  dealerPriceChange?: number;
+  priceChanged?: boolean;
+  dealerPriceChanged?: boolean;
+  totalAmount?: number;
+  purchaseDate: string;
+  notes?: string;
+  performedByName?: string;
+}
+
+export interface DealerProductPriceAuditRequest {
+  productId: string;
+  dealerId: string;
+  newPrice: number;
+  quantity?: number;
+  purchaseDate?: string;
+  notes?: string;
+}
+
+export interface ProductPurchasePriceSummary {
+  productId: string;
+  productName: string;
+  productCode?: string;
+  currentCostPrice?: number;
+  sellingPrice?: number;
+  totalRecordsCount: number;
+  priceChangeCount: number;
+  latestPrice?: number;
+  previousPrice?: number;
+  lowestPrice?: number;
+  highestPrice?: number;
+  averagePrice?: number;
+  latestDealerId?: string;
+  latestDealerName?: string;
+  latestPurchaseDate?: string;
+  audits: DealerProductPriceAudit[];
+}

@@ -20,6 +20,7 @@ import {
   FileText as QuotationIcon,
   HardHat,
   RefreshCw,
+  Handshake,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth, ROLE_PERMISSIONS } from '@/contexts/AuthContext';
@@ -31,6 +32,7 @@ const navItems = [
   { to: '/quotations', label: 'Quotations', icon: QuotationIcon, permission: 'billing' },
   { to: '/products', label: 'Products', icon: Package, permission: 'products' },
   { to: '/customers', label: 'Customers & Contractors', icon: Users, permission: 'customers' },
+  { to: '/dealers', label: 'Dealers', icon: Handshake, permission: 'invoices' },
   { to: '/contractor-billing', label: 'Contractor Billing', icon: HardHat, permission: 'customers' },
   { to: '/returns', label: 'Returns', icon: RefreshCw, permission: 'invoices' },
   { to: '/invoices', label: 'Invoices', icon: FileText, permission: 'invoices' },
