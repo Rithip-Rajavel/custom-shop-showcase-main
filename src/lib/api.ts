@@ -433,6 +433,18 @@ export async function getDealerInvoices(id?: string) {
   );
 }
 
+export async function getDealerInvoice(id: string) {
+  return apiGet<import('@/types').DealerInvoice>(`/api/dealer-invoices/${id}`);
+}
+
+export async function getDealerInvoicePayments(id: string) {
+  return apiGet<import('@/types').DealerPayment[]>(`/api/dealer-invoices/${id}/payments`);
+}
+
+export async function getDealerInvoiceAudits(id: string) {
+  return apiGet<import('@/types').DealerAuditLog[]>(`/api/dealer-invoices/${id}/audits`);
+}
+
 export async function createDealerInvoice(invoice: import('@/types').DealerInvoiceRequest) {
   return apiPost<import('@/types').DealerInvoice>('/api/dealer-invoices', invoice);
 }

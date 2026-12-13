@@ -547,6 +547,7 @@ export interface DealerAuditLog {
   amount?: number;
   balanceBefore?: number;
   balanceAfter?: number;
+  runningBalance?: number;
   paymentMethod?: string;
   involvedDetails?: string;
   eventDate: string;

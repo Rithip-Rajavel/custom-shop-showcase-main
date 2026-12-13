@@ -6,6 +6,7 @@ import {
   Building2,
   Clock3,
   CreditCard,
+  Eye,
   FileText,
   History,
   Loader2,
@@ -67,6 +68,7 @@ import {
   ProductPurchasePriceSummary,
 } from '@/types';
 import {
+  apiPost,
   apiGet,
   cancelDealerInvoice,
   createDealer,
@@ -76,6 +78,9 @@ import {
   getDealerAudits,
   getDealerBalance,
   getDealerInvoices,
+  getDealerInvoice,
+  getDealerInvoiceAudits,
+  getDealerInvoicePayments,
   getDealerPayments,
   getDealerProductPriceSummary,
   getDealers,
@@ -88,6 +93,7 @@ import { useToast } from '@/hooks/use-toast';
 
 type PaymentMethod = 'cash' | 'card' | 'upi' | 'credit';
 type Section = 'dealers' | 'invoices' | 'prices' | 'activity';
+type DealerLedgerTab = 'overview' | 'invoices' | 'payments' | 'activity';
 
 const paymentMethods: PaymentMethod[] = ['cash', 'card', 'upi', 'credit'];
 
@@ -180,6 +186,8 @@ export default function Dealers() {
   const [itemsInvoice, setItemsInvoice] = useState<DealerInvoice | null>(null);
   const [paymentTarget, setPaymentTarget] = useState<{ dealer: Dealer; invoice?: DealerInvoice } | null>(null);
   const [detailDealer, setDetailDealer] = useState<Dealer | null>(null);
+  const [detailStartTab, setDetailStartTab] = useState<DealerLedgerTab>('overview');
+  const [detailInvoice, setDetailInvoice] = useState<DealerInvoice | null>(null);
   const [selectedProductId, setSelectedProductId] = useState('');
   const [priceSummary, setPriceSummary] = useState<ProductPurchasePriceSummary | null>(null);
   const [priceLoading, setPriceLoading] = useState(false);
@@ -296,6 +304,12 @@ export default function Dealers() {
     }
   };
 
+  const createProductForPurchase = async (payload: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>) => {
+    const product = await apiPost<Product>('/api/products', payload);
+    setProducts((current) => [...current, product]);
+    return product;
+  };
+
   const saveItems = async (
     invoice: DealerInvoice,
     items: DealerInvoiceItem[],
@@ -362,6 +376,10 @@ export default function Dealers() {
   };
 
   const startPayment = (dealer: Dealer, invoice?: DealerInvoice) => setPaymentTarget({ dealer, invoice });
+  const openDealerLedger = (dealer: Dealer, tab: DealerLedgerTab = 'overview') => {
+    setDetailStartTab(tab);
+    setDetailDealer(dealer);
+  };
 
   return (
     <MainLayout>
@@ -434,7 +452,7 @@ export default function Dealers() {
                     {filteredDealers.map((dealer) => (
                       <tr key={dealer.id} className="border-t border-border hover:bg-muted/20">
                         <td className="px-5 py-4">
-                          <button className="text-left" onClick={() => setDetailDealer(dealer)}>
+                          <button className="text-left" onClick={() => openDealerLedger(dealer)}>
                             <span className="block font-medium hover:text-primary">{dealer.name}</span>
                             <span className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                               <Building2 size={12} /> {dealer.shopName || 'Shop not specified'}
@@ -452,7 +470,8 @@ export default function Dealers() {
                         <td className="px-4 py-4 text-sm text-muted-foreground">{dateLabel(dealer.lastInvoiceDate || dealer.lastPaymentDate)}</td>
                         <td className="px-5 py-4">
                           <div className="flex justify-end gap-1">
-                            <Button variant="outline" size="sm" onClick={() => setDetailDealer(dealer)}>Ledger</Button>
+                            <Button variant="outline" size="sm" onClick={() => openDealerLedger(dealer)}>Ledger</Button>
+                            <Button variant="ghost" size="icon" title="View all invoices" aria-label={`View all invoices for ${dealer.name}`} onClick={() => openDealerLedger(dealer, 'invoices')}><FileText size={16} /></Button>
                             <Button variant="ghost" size="icon" title="Record payment" onClick={() => startPayment(dealer)}><Wallet size={16} /></Button>
                             <Button variant="ghost" size="icon" title="Edit dealer" onClick={() => openDealerForm(dealer)}><Pencil size={16} /></Button>
                             <Button variant="ghost" size="icon" title="Delete dealer" className="text-destructive" onClick={() => setDeletingDealer(dealer)}><Trash2 size={16} /></Button>
@@ -475,6 +494,7 @@ export default function Dealers() {
             onAddItems={setItemsInvoice}
             onPay={startPayment}
             onCancel={setCancelingInvoice}
+            onView={setDetailInvoice}
           />
         </TabsContent>
 
@@ -514,10 +534,11 @@ export default function Dealers() {
       </Tabs>
 
       <DealerFormDialog open={dealerDialog} dealer={editingDealer} onOpenChange={setDealerDialog} onSave={saveDealer} />
-      <InvoiceFormDialog open={invoiceDialog} dealers={dealers} products={products} onOpenChange={setInvoiceDialog} onSave={saveInvoice} />
+      <InvoiceFormDialog open={invoiceDialog} dealers={dealers} products={products} onOpenChange={setInvoiceDialog} onSave={saveInvoice} onCreateProduct={createProductForPurchase} />
       <InvoiceItemsDialog invoice={itemsInvoice} products={products} onClose={() => setItemsInvoice(null)} onSave={saveItems} />
       <PaymentDialog target={paymentTarget} onClose={() => setPaymentTarget(null)} onSave={makePayment} />
-      <DealerDetailDialog dealer={detailDealer} onClose={() => setDetailDealer(null)} />
+      <DealerDetailDialog dealer={detailDealer} tab={detailStartTab} onTabChange={setDetailStartTab} onClose={() => setDetailDealer(null)} onViewInvoice={setDetailInvoice} />
+      <InvoiceDetailDialog invoice={detailInvoice} onClose={() => setDetailInvoice(null)} />
       <QuoteDialog open={quoteDialog} productId={selectedProductId} dealers={dealers} onClose={() => setQuoteDialog(false)} onSave={recordQuote} />
 
       <AlertDialog open={!!deletingDealer} onOpenChange={(open) => !open && setDeletingDealer(null)}>
@@ -651,16 +672,17 @@ function InvoiceFormDialog({
   products,
   onOpenChange,
   onSave,
+  onCreateProduct,
 }: {
   open: boolean;
   dealers: Dealer[];
   products: Product[];
   onOpenChange: (open: boolean) => void;
   onSave: (payload: DealerInvoiceRequest) => Promise<void>;
+  onCreateProduct: (product: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Product>;
 }) {
   const [dealerId, setDealerId] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(dateTimeLocalValue());
-  const [dueDate, setDueDate] = useState('');
   const [billNumber, setBillNumber] = useState('');
   const [amount, setAmount] = useState('');
   const [paid, setPaid] = useState('');
@@ -669,6 +691,7 @@ function InvoiceFormDialog({
   const [items, setItems] = useState<Array<{ productId: string; quantity: string; unitPrice: string }>>([]);
   const [updateStock, setUpdateStock] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [productDialogOpen, setProductDialogOpen] = useState(false);
   const itemsTotal = items.reduce((total, item) => total + Number(item.quantity || 0) * parseMoney(item.unitPrice), 0);
   const invoiceTotal = items.length ? itemsTotal : parseMoney(amount);
 
@@ -676,7 +699,6 @@ function InvoiceFormDialog({
     if (open) {
       setDealerId(dealers[0]?.id || '');
       setInvoiceDate(dateTimeLocalValue());
-      setDueDate('');
       setBillNumber('');
       setAmount('');
       setPaid('');
@@ -712,7 +734,6 @@ function InvoiceFormDialog({
       paymentMethod: method,
       notes: notes.trim() || undefined,
       dealerBillNumber: billNumber.trim() || undefined,
-      dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
       ...(items.length > 0
         ? {
           items: items.map((item) => ({
@@ -736,7 +757,6 @@ function InvoiceFormDialog({
           <Field label="Dealer *"><Select value={dealerId} onValueChange={setDealerId}><SelectTrigger><SelectValue placeholder="Choose dealer" /></SelectTrigger><SelectContent>{dealers.map((dealer) => <SelectItem key={dealer.id} value={dealer.id}>{dealer.name}{dealer.shopName ? ` · ${dealer.shopName}` : ''}</SelectItem>)}</SelectContent></Select></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Invoice date *"><Input type="datetime-local" required value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} /></Field>
-            <Field label="Due date"><Input type="datetime-local" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></Field>
             <Field label="Dealer bill number"><Input value={billNumber} onChange={(event) => setBillNumber(event.target.value)} placeholder="Optional" /></Field>
             <Field label="Paid at creation"><MoneyInput value={paid} onChange={setPaid} /></Field>
             <Field label="Payment method"><PaymentMethodSelect value={method} onChange={setMethod} /></Field>
@@ -745,7 +765,10 @@ function InvoiceFormDialog({
           <section className="space-y-3 rounded-xl border border-border p-4">
             <div className="flex items-start justify-between gap-3">
               <div><h3 className="font-medium">Items</h3><p className="text-sm text-muted-foreground">Unit price defaults to the product cost price. Adjust it to match the dealer’s quote.</p></div>
-              <Button type="button" variant="outline" size="sm" onClick={addItem} disabled={products.length === 0} className="shrink-0 gap-1"><Plus size={15} /> Add item</Button>
+              <div className="flex shrink-0 gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setProductDialogOpen(true)} className="gap-1"><Plus size={15} /> Add product</Button>
+                <Button type="button" variant="outline" size="sm" onClick={addItem} disabled={products.length === 0} className="gap-1"><Plus size={15} /> Add item</Button>
+              </div>
             </div>
             {items.length > 0 ? (
               <div className="space-y-3">
@@ -791,6 +814,95 @@ function InvoiceFormDialog({
           <Field label="Notes"><Textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
           <DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" disabled={saving || !dealerId || invoiceTotal <= 0 || parseMoney(paid) > invoiceTotal || items.some((item) => !item.productId || Number(item.quantity) <= 0)}>{saving ? 'Saving…' : 'Create invoice'}</Button></DialogFooter>
         </form> : <EmptyState icon={Store} title="Add a dealer first" text="A purchase invoice must belong to a dealer account." />}
+      </DialogContent>
+      <QuickProductDialog
+        open={productDialogOpen}
+        onOpenChange={setProductDialogOpen}
+        onSave={onCreateProduct}
+        onCreated={(product) => setItems((current) => [...current, {
+          productId: product.id,
+          quantity: '1',
+          unitPrice: String(product.originalAmount || 0),
+        }])}
+      />
+    </Dialog>
+  );
+}
+
+function QuickProductDialog({
+  open,
+  onOpenChange,
+  onSave,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSave: (product: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Product>;
+  onCreated: (product: Product) => void;
+}) {
+  const { toast } = useToast();
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [price, setPrice] = useState('');
+  const [cost, setCost] = useState('');
+  const [unit, setUnit] = useState('piece');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setName('');
+      setCode('');
+      setPrice('');
+      setCost('');
+      setUnit('piece');
+    }
+  }, [open]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const sellingPrice = parseMoney(price);
+    if (!name.trim() || !code.trim() || sellingPrice <= 0) return;
+    setSaving(true);
+    try {
+      const product = await onSave({
+        name: name.trim(),
+        code: code.trim().toUpperCase(),
+        barcode: '',
+        price: sellingPrice,
+        sellingAmount: sellingPrice,
+        originalAmount: parseMoney(cost),
+        stock: 0,
+        unit: unit.trim() || 'piece',
+        gstPercentage: 0,
+        category: '',
+        pricingType: 'standard',
+      });
+      onCreated(product);
+      onOpenChange(false);
+    } catch (error) {
+      toast({ title: 'Could not add product', description: messageOf(error), variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader><DialogTitle>Add product to inventory</DialogTitle><DialogDescription>The new product will be added to this purchase invoice.</DialogDescription></DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="Product name *"><Input required value={name} onChange={(event) => setName(event.target.value)} /></Field>
+          <Field label="Product code *"><Input required value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} /></Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Selling price *"><MoneyInput required value={price} onChange={setPrice} /></Field>
+            <Field label="Purchase cost"><MoneyInput value={cost} onChange={setCost} /></Field>
+            <Field label="Unit"><Input value={unit} onChange={(event) => setUnit(event.target.value)} /></Field>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Create and add'}</Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -1012,8 +1124,7 @@ function QuoteDialog({
   );
 }
 
-function DealerDetailDialog({ dealer, onClose }: { dealer: Dealer | null; onClose: () => void }) {
-  const [tab, setTab] = useState('overview');
+function DealerDetailDialog({ dealer, tab, onTabChange, onClose, onViewInvoice }: { dealer: Dealer | null; tab: DealerLedgerTab; onTabChange: (tab: DealerLedgerTab) => void; onClose: () => void; onViewInvoice: (invoice: DealerInvoice) => void }) {
   const [balance, setBalance] = useState<DealerBalance | null>(null);
   const [invoices, setInvoices] = useState<DealerInvoice[]>([]);
   const [payments, setPayments] = useState<DealerPayment[]>([]);
@@ -1047,38 +1158,45 @@ function DealerDetailDialog({ dealer, onClose }: { dealer: Dealer | null; onClos
 
   return (
     <Dialog open={!!dealer} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
-        <DialogHeader><DialogTitle>{dealer?.name} ledger</DialogTitle><DialogDescription>{dealer?.shopName || 'Dealer account'}{dealer?.city ? ` · ${dealer.city}` : ''}</DialogDescription></DialogHeader>
+      <DialogContent className="flex h-[95dvh] max-h-[95dvh] w-[calc(100vw-0.5rem)] max-w-[100rem] flex-col gap-5 overflow-hidden rounded-lg p-3 sm:h-[95dvh] sm:max-h-[95dvh] sm:w-[96vw] sm:p-6">
+        <DialogHeader className="shrink-0">
+          <DialogTitle>{dealer?.name} ledger</DialogTitle>
+          <DialogDescription>{dealer?.shopName || 'Dealer account'}{dealer?.city ? ` · ${dealer.city}` : ''}</DialogDescription>
+          {dealer && <div className="grid gap-x-4 gap-y-1 pt-2 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
+            <p><span className="font-semibold text-foreground">Phone:</span> {dealer.phone || '—'}</p>
+            <p><span className="font-semibold text-foreground">Email:</span> {dealer.email || '—'}</p>
+            <p className="sm:col-span-2"><span className="font-semibold text-foreground">Address:</span> {[dealer.address, dealer.city].filter(Boolean).join(', ') || '—'}</p>
+            <p><span className="font-semibold text-foreground">GST:</span> {dealer.gstNumber || '—'}</p>
+            {dealer.notes && <p className="sm:col-span-2"><span className="font-semibold text-foreground">Notes:</span> {dealer.notes}</p>}
+          </div>}
+        </DialogHeader>
         {error && <ErrorPanel message={error} />}
-        {loading ? <LoadingState /> : dealer && <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <SmallStat label="Current balance" value={formatCurrency(balance?.currentBalance ?? dealer.balance)} />
-            <SmallStat label="Total purchased" value={formatCurrency(balance?.totalPurchased ?? dealer.totalPurchased)} />
-            <SmallStat label="Total paid" value={formatCurrency(balance?.totalPaid ?? dealer.totalPaid)} />
-          </div>
-          <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="w-full justify-start overflow-x-auto">
-              <TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="invoices">Invoices ({invoices.length})</TabsTrigger><TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger><TabsTrigger value="activity">Audit trail ({audits.length})</TabsTrigger>
-            </TabsList>
+        {loading ? <LoadingState /> : dealer && <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <Tabs value={tab} onValueChange={(value) => onTabChange(value as DealerLedgerTab)} className="space-y-4">
+            <div className="sticky top-0 z-20 space-y-4 bg-background pb-1">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <SmallStat label="Current balance" value={formatCurrency(balance?.currentBalance ?? dealer.balance)} />
+                <SmallStat label="Total purchased" value={formatCurrency(balance?.totalPurchased ?? dealer.totalPurchased)} />
+                <SmallStat label="Total paid" value={formatCurrency(balance?.totalPaid ?? dealer.totalPaid)} />
+              </div>
+              <TabsList className="w-full justify-start overflow-x-auto">
+                <TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="invoices">Invoices ({invoices.length})</TabsTrigger><TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger><TabsTrigger value="activity">Audit trail ({audits.length})</TabsTrigger>
+              </TabsList>
+            </div>
             <TabsContent value="overview" className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <SmallStat label="Open invoices" value={String(balance?.unpaidInvoicesCount ?? 0)} />
                 <SmallStat label="Partial invoices" value={String(balance?.partialInvoicesCount ?? 0)} />
                 <SmallStat label="Paid invoices" value={String(balance?.paidInvoicesCount ?? 0)} />
               </div>
-              <div className="rounded-lg border border-border p-4 text-sm">
-                <p><b>Phone:</b> {dealer.phone || '—'} <span className="mx-2 text-muted-foreground">·</span> <b>Email:</b> {dealer.email || '—'}</p>
-                <p className="mt-2"><b>Address:</b> {[dealer.address, dealer.city].filter(Boolean).join(', ') || '—'}</p>
-                <p className="mt-2"><b>GST:</b> {dealer.gstNumber || '—'}</p>
-                {dealer.notes && <p className="mt-2"><b>Notes:</b> {dealer.notes}</p>}
-              </div>
+              <AccountLedgerTable audits={audits} />
               <p className="text-xs text-muted-foreground">Last invoice: {dateLabel(balance?.lastInvoiceDate || dealer.lastInvoiceDate)} · Last payment: {dateLabel(balance?.lastPaymentDate || dealer.lastPaymentDate)}</p>
             </TabsContent>
-            <TabsContent value="invoices"><InvoiceTable invoices={invoices} dealers={[dealer]} onAddItems={() => {}} onPay={() => {}} onCancel={() => {}} compact /></TabsContent>
-            <TabsContent value="payments"><PaymentTable payments={payments} /></TabsContent>
+            <TabsContent value="invoices"><InvoiceTable invoices={invoices} dealers={[dealer]} onAddItems={() => { }} onPay={() => { }} onCancel={() => { }} onView={onViewInvoice} compact /></TabsContent>
+            <TabsContent value="payments"><PaymentTable payments={payments} invoices={invoices} /></TabsContent>
             <TabsContent value="activity"><AuditTable audits={audits} /></TabsContent>
           </Tabs>
-        </>}
+        </div>}
       </DialogContent>
     </Dialog>
   );
@@ -1090,6 +1208,7 @@ function InvoiceTable({
   onAddItems,
   onPay,
   onCancel,
+  onView,
   compact = false,
 }: {
   invoices: DealerInvoice[];
@@ -1097,6 +1216,7 @@ function InvoiceTable({
   onAddItems: (invoice: DealerInvoice) => void;
   onPay: (dealer: Dealer, invoice?: DealerInvoice) => void;
   onCancel: (invoice: DealerInvoice) => void;
+  onView: (invoice: DealerInvoice) => void;
   compact?: boolean;
 }) {
   if (!invoices.length) return <EmptyState icon={FileText} title="No purchase invoices" text="Invoices will appear here as soon as a dealer purchase is recorded." />;
@@ -1105,24 +1225,25 @@ function InvoiceTable({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px]">
           <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr><th className="px-4 py-3">Invoice</th>{!compact && <th className="px-4 py-3">Dealer</th>}<th className="px-4 py-3">Date</th><th className="px-4 py-3">Products</th><th className="px-4 py-3 text-right">Total</th><th className="px-4 py-3 text-right">Balance</th><th className="px-4 py-3">Status</th><th className="px-4 py-3 text-right">Actions</th></tr>
+            <tr><th className="px-4 py-3">Invoice</th>{!compact && <th className="px-4 py-3">Dealer</th>}<th className="px-4 py-3">Purchase date</th><th className="px-4 py-3">Products</th><th className="px-4 py-3 text-right">Purchased</th><th className="px-4 py-3 text-right">Paid</th><th className="px-4 py-3 text-right">Balance</th><th className="px-4 py-3">Status</th><th className={`px-4 py-3 text-right ${compact ? 'w-24' : 'w-40'}`}>Actions</th></tr>
           </thead>
           <tbody>
             {invoices.map((invoice) => {
               const dealer = dealers.find((item) => item.id === invoice.dealerId);
               return <tr key={invoice.id} className="border-t border-border">
-                <td className="px-4 py-3"><span className="font-medium">{invoice.invoiceNumber}</span>{invoice.dealerBillNumber && <span className="block text-xs text-muted-foreground">Bill {invoice.dealerBillNumber}</span>}</td>
+                <td className="px-4 py-3"><button className="text-left font-medium text-primary hover:underline" onClick={() => onView(invoice)}>{invoice.invoiceNumber}</button>{invoice.dealerBillNumber && <span className="block text-xs text-muted-foreground">Bill {invoice.dealerBillNumber}</span>}</td>
                 {!compact && <td className="px-4 py-3 text-sm">{invoice.dealerName || dealer?.name || '—'}</td>}
                 <td className="px-4 py-3 text-sm">{dateLabel(invoice.invoiceDate)}</td>
                 <td className="px-4 py-3 text-sm">{invoice.items?.length ? `${invoice.items.length} line${invoice.items.length === 1 ? '' : 's'}` : <span className="text-muted-foreground">Not added</span>}</td>
                 <td className="px-4 py-3 text-right text-sm">{formatCurrency(invoice.totalAmount)}</td>
-                <td className="px-4 py-3 text-right text-sm font-medium">{formatCurrency(invoice.balance)}</td>
+                <td className="px-4 py-3 text-right text-sm font-semibold text-emerald-700">{formatCurrency(invoice.amountPaid || 0)}</td>
+                <td className={`px-4 py-3 text-right text-sm font-semibold ${invoice.balance > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{formatCurrency(invoice.balance)}</td>
                 <td className="px-4 py-3"><StatusBadge status={invoice.status} /></td>
-                <td className="px-4 py-3"><div className="flex justify-end gap-1">
+                <td className={`px-4 py-3 text-right ${compact ? 'w-24' : 'w-40'}`}><div className="flex items-center justify-end gap-1">
+                  <Button variant="ghost" size="icon" title="View invoice details" onClick={() => onView(invoice)}><Eye size={16} /></Button>
                   {!compact && <Button variant="ghost" size="icon" title="Add or edit products" onClick={() => onAddItems(invoice)}><PackagePlus size={16} /></Button>}
                   {!compact && invoice.status !== 'paid' && invoice.status !== 'cancelled' && <Button variant="ghost" size="icon" title="Pay invoice" onClick={() => dealer && onPay(dealer, invoice)}><Wallet size={16} /></Button>}
                   {!compact && invoice.status !== 'paid' && invoice.status !== 'cancelled' && <Button variant="ghost" size="icon" title="Cancel invoice" className="text-destructive" onClick={() => onCancel(invoice)}><Trash2 size={15} /></Button>}
-                  {compact && <span className="text-xs text-muted-foreground">{invoice.hasItems ? 'Products added' : 'No lines yet'}</span>}
                 </div></td>
               </tr>;
             })}
@@ -1133,19 +1254,148 @@ function InvoiceTable({
   );
 }
 
-function PaymentTable({ payments }: { payments: DealerPayment[] }) {
+function AccountLedgerTable({ audits }: { audits: DealerAuditLog[] }) {
+  const entries = [...audits].sort((first, second) =>
+    new Date(second.eventDate).getTime() - new Date(first.eventDate).getTime()
+  );
+
+  if (!entries.length) {
+    return <EmptyState icon={History} title="No ledger entries yet" text="Purchases and payments will appear here with their running balance." />;
+  }
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-border bg-card">
+      <div className="border-b border-border px-4 py-3">
+        <h3 className="font-semibold">Account ledger</h3>
+        <p className="text-sm text-muted-foreground">Purchases add to the balance; payments and reductions lower it.</p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[720px]">
+          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+            <tr>
+              <th className="px-4 py-3">Date</th>
+              <th className="px-4 py-3">Particulars</th>
+              <th className="px-4 py-3 text-right">Added / purchase</th>
+              <th className="px-4 py-3 text-right">Paid / reduced</th>
+              <th className="px-4 py-3 text-right">Balance</th>
+            </tr>
+          </thead>
+          <tbody>{entries.map((audit) => {
+            const delta = audit.balanceAfter !== undefined && audit.balanceBefore !== undefined
+              ? audit.balanceAfter - audit.balanceBefore
+              : audit.amount || 0;
+            const added = delta > 0 ? delta : 0;
+            const reduced = delta < 0 ? Math.abs(delta) : 0;
+            const balance = audit.runningBalance ?? audit.balanceAfter;
+            const title = audit.actionDescription || audit.actionType.replace(/_/g, ' ');
+            return <tr key={audit.id} className="border-t border-border">
+              <td className="whitespace-nowrap px-4 py-3 text-sm">{formatDateTime(audit.eventDate)}</td>
+              <td className="px-4 py-3 text-sm">
+                <span className="font-medium">{title}</span>
+                {audit.invoiceNumber && <span className="block text-xs text-muted-foreground">Invoice {audit.invoiceNumber}</span>}
+                {(audit.involvedDetails || audit.notes) && <span className="block max-w-[28rem] truncate text-xs text-muted-foreground">{audit.involvedDetails || audit.notes}</span>}
+              </td>
+              <td className="px-4 py-3 text-right text-sm font-semibold text-blue-600">{added > 0 ? `+${formatCurrency(added)}` : '—'}</td>
+              <td className="px-4 py-3 text-right text-sm font-semibold text-rose-600">{reduced > 0 ? `−${formatCurrency(reduced)}` : '—'}</td>
+              <td className={`px-4 py-3 text-right text-sm font-bold ${balance !== undefined && balance > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{balance === undefined ? '—' : formatCurrency(balance)}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function InvoiceDetailDialog({ invoice, onClose }: { invoice: DealerInvoice | null; onClose: () => void }) {
+  const [detail, setDetail] = useState<DealerInvoice | null>(invoice);
+  const [payments, setPayments] = useState<DealerPayment[]>([]);
+  const [audits, setAudits] = useState<DealerAuditLog[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!invoice) return;
+    let active = true;
+    setDetail(invoice);
+    setLoading(true);
+    setError('');
+    Promise.all([
+      getDealerInvoice(invoice.id),
+      getDealerInvoicePayments(invoice.id),
+      getDealerInvoiceAudits(invoice.id),
+    ]).then(([nextInvoice, nextPayments, nextAudits]) => {
+      if (!active) return;
+      setDetail(nextInvoice);
+      setPayments(nextPayments || []);
+      setAudits(nextAudits || []);
+    }).catch((reason: unknown) => {
+      if (active) setError(messageOf(reason));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [invoice]);
+
+  const selected = detail || invoice;
+
+  return (
+    <Dialog open={!!invoice} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[96dvh] overflow-y-auto sm:max-w-5xl">
+        <DialogHeader>
+          <DialogTitle>Purchase invoice {selected?.invoiceNumber}</DialogTitle>
+          <DialogDescription>{selected?.dealerName} · Purchased {dateLabel(selected?.invoiceDate)}</DialogDescription>
+        </DialogHeader>
+        {error && <ErrorPanel message={error} />}
+        {loading && !detail ? <LoadingState /> : selected && <div className="space-y-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <SmallStat label="Invoice total" value={formatCurrency(selected.totalAmount)} />
+            <SmallStat label="Total paid" value={formatCurrency(selected.amountPaid || 0)} />
+            <SmallStat label="Current balance" value={formatCurrency(selected.balance)} />
+            <SmallStat label="Payment method" value={selected.paymentMethod || '—'} />
+          </div>
+
+          <section className="space-y-3">
+            <div className="flex items-center justify-between"><h3 className="font-semibold">Products and prices</h3><StatusBadge status={selected.status} /></div>
+            {selected.items?.length ? <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full min-w-[640px]">
+                <thead className="bg-muted/40 text-left text-xs uppercase text-muted-foreground"><tr><th className="px-4 py-3">Product</th><th className="px-4 py-3 text-right">Quantity</th><th className="px-4 py-3 text-right">Unit purchase price</th><th className="px-4 py-3 text-right">Line total</th></tr></thead>
+                <tbody>{selected.items.map((item) => <tr key={item.id || `${item.productId}-${item.unitPrice}`} className="border-t border-border">
+                  <td className="px-4 py-3 text-sm"><span className="font-medium">{item.productName || 'Product'}</span>{item.productCode && <span className="block text-xs text-muted-foreground">{item.productCode}</span>}{item.notes && <span className="block text-xs text-muted-foreground">{item.notes}</span>}</td>
+                  <td className="px-4 py-3 text-right text-sm">{item.quantity}</td>
+                  <td className="px-4 py-3 text-right text-sm">{formatCurrency(item.unitPrice)}</td>
+                  <td className="px-4 py-3 text-right text-sm font-semibold">{formatCurrency(item.totalAmount ?? item.quantity * item.unitPrice)}</td>
+                </tr>)}</tbody>
+              </table>
+            </div> : <p className="rounded-lg border border-dashed border-border p-5 text-sm text-muted-foreground">No product lines were recorded on this invoice.</p>}
+          </section>
+
+          <section className="space-y-3">
+            <h3 className="font-semibold">Payments and balance history</h3>
+            <PaymentTable payments={payments} invoices={[selected]} />
+          </section>
+
+          {selected.notes && <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">Notes:</span> {selected.notes}</p>}
+          {audits.length > 0 && <section className="space-y-3"><h3 className="font-semibold">Invoice activity</h3><AuditTable audits={audits} /></section>}
+        </div>}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PaymentTable({ payments, invoices = [] }: { payments: DealerPayment[]; invoices?: DealerInvoice[] }) {
   if (!payments.length) return <EmptyState icon={Wallet} title="No payments recorded" text="Payments will be listed here with their reference, date, and balance impact." />;
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[700px]">
-          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3">Paid on</th><th className="px-4 py-3">Dealer / invoice</th><th className="px-4 py-3">Method & reference</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3 text-right">Balance after</th><th className="px-4 py-3">Recorded by</th></tr></thead>
+          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3">Paid on</th><th className="px-4 py-3">Purchase date</th><th className="px-4 py-3">Dealer / invoice</th><th className="px-4 py-3">Method & reference</th><th className="px-4 py-3 text-right">Paid</th><th className="px-4 py-3 text-right">Balance after</th><th className="px-4 py-3">Recorded by</th></tr></thead>
           <tbody>{payments.map((payment) => <tr key={payment.id} className="border-t border-border">
             <td className="px-4 py-3 text-sm">{formatDateTime(payment.paymentDate)}</td>
+            <td className="px-4 py-3 text-sm">{dateLabel(invoices.find((invoice) => invoice.id === payment.dealerInvoiceId)?.invoiceDate)}</td>
             <td className="px-4 py-3 text-sm"><span className="font-medium">{payment.dealerName}</span>{payment.invoiceNumber && <span className="block text-xs text-muted-foreground">{payment.invoiceNumber}</span>}</td>
             <td className="px-4 py-3 text-sm capitalize">{payment.paymentMethod}{payment.referenceNumber && <span className="block text-xs text-muted-foreground">Ref: {payment.referenceNumber}</span>}</td>
             <td className="px-4 py-3 text-right font-semibold text-emerald-700">−{formatCurrency(payment.amount)}</td>
-            <td className="px-4 py-3 text-right text-sm">{formatCurrency(payment.balanceAfter)}</td>
+            <td className={`px-4 py-3 text-right text-sm font-semibold ${payment.balanceAfter > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{formatCurrency(payment.balanceAfter)}</td>
             <td className="px-4 py-3 text-sm text-muted-foreground">{payment.performedByName || '—'}</td>
           </tr>)}</tbody>
         </table>
@@ -1160,15 +1410,27 @@ function AuditTable({ audits }: { audits: DealerAuditLog[] }) {
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px]">
-          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Dealer / invoice</th><th className="px-4 py-3">Activity</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3 text-right">Balance change</th><th className="px-4 py-3">Details</th></tr></thead>
-          <tbody>{audits.map((audit) => <tr key={audit.id} className="border-t border-border">
-            <td className="px-4 py-3 text-sm">{formatDateTime(audit.eventDate)}</td>
-            <td className="px-4 py-3 text-sm"><span className="font-medium">{audit.dealerName}</span>{audit.invoiceNumber && <span className="block text-xs text-muted-foreground">{audit.invoiceNumber}</span>}</td>
-            <td className="px-4 py-3"><span className="text-sm font-medium">{(audit.actionDescription || audit.actionType).replace(/_/g, ' ')}</span><span className="block text-xs text-muted-foreground">{audit.performedByName || ''}</span></td>
-            <td className="px-4 py-3 text-right text-sm">{audit.amount !== undefined ? formatCurrency(audit.amount) : '—'}</td>
-            <td className="px-4 py-3 text-right text-sm"><span>{audit.balanceBefore !== undefined && audit.balanceAfter !== undefined ? `${formatCurrency(audit.balanceBefore)} → ${formatCurrency(audit.balanceAfter)}` : '—'}</span></td>
-            <td className="max-w-xs px-4 py-3 text-xs text-muted-foreground">{audit.involvedDetails || audit.notes || '—'}</td>
-          </tr>)}</tbody>
+          <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Dealer / invoice</th><th className="px-4 py-3 text-right">Paid / added</th><th className="px-4 py-3 text-right">Balance change</th><th className="px-4 py-3">Details</th><th className="px-4 py-3">Activity</th></tr></thead>
+          <tbody>{audits.map((audit) => {
+            const balanceChange = audit.balanceBefore !== undefined && audit.balanceAfter !== undefined
+              ? audit.balanceAfter - audit.balanceBefore
+              : undefined;
+            const isReduction = balanceChange !== undefined && balanceChange < 0;
+            const isIncrease = balanceChange !== undefined && balanceChange > 0;
+            const amountTone = isReduction ? 'text-emerald-700' : isIncrease ? 'text-rose-600' : 'text-muted-foreground';
+            return <tr key={audit.id} className="border-t border-border">
+              <td className="px-4 py-3 text-sm">{formatDateTime(audit.eventDate)}</td>
+              <td className="px-4 py-3 text-sm"><span className="font-medium">{audit.dealerName}</span>{audit.invoiceNumber && <span className="block text-xs text-muted-foreground">{audit.invoiceNumber}</span>}</td>
+              <td className={`px-4 py-3 text-right text-sm font-semibold ${amountTone}`}>{audit.amount !== undefined ? `${isReduction ? '−' : '+'}${formatCurrency(Math.abs(audit.amount))}` : '—'}</td>
+              <td className="px-4 py-3 text-right text-sm">
+                {audit.balanceBefore !== undefined && audit.balanceAfter !== undefined
+                  ? <span className={amountTone}>{formatCurrency(audit.balanceBefore)} → {formatCurrency(audit.balanceAfter)}<span className="block text-xs">{isIncrease ? 'Balance added' : isReduction ? 'Balance reduced' : 'No balance change'}</span></span>
+                  : '—'}
+              </td>
+              <td className="max-w-xs px-4 py-3 text-xs text-muted-foreground">{audit.involvedDetails || audit.notes || '—'}</td>
+              <td className="px-4 py-3"><span className={`inline-flex rounded-full px-2 py-1 text-xs font-medium ${amountTone === 'text-emerald-700' ? 'bg-emerald-500/10 text-emerald-700' : amountTone === 'text-rose-600' ? 'bg-rose-500/10 text-rose-700' : 'bg-muted text-muted-foreground'}`}>{(audit.actionType || 'activity').replace(/_/g, ' ')}</span><span className="mt-1 block max-w-48 text-xs text-muted-foreground">{audit.actionDescription || audit.performedByName || ''}</span></td>
+            </tr>;
+          })}</tbody>
         </table>
       </div>
     </div>
