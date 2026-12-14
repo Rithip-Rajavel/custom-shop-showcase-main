@@ -1199,27 +1199,27 @@ export function DealerLedgerPage() {
         {error && <ErrorPanel message={error} />}
         {loading ? <LoadingState /> : dealer && <Tabs value={tab} onValueChange={handleTabChange} className="space-y-4">
           <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <SmallStat label="Current balance" value={formatCurrency(balance?.currentBalance ?? dealer.balance)} />
-                <SmallStat label="Total purchased" value={formatCurrency(balance?.totalPurchased ?? dealer.totalPurchased)} />
-                <SmallStat label="Total paid" value={formatCurrency(balance?.totalPaid ?? dealer.totalPaid)} />
-              </div>
-              <TabsList className="w-full justify-start overflow-x-auto">
-                <TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="invoices">Invoices ({invoices.length})</TabsTrigger><TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger><TabsTrigger value="activity">Audit trail ({audits.length})</TabsTrigger>
-              </TabsList>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <SmallStat label="Current balance" value={formatCurrency(balance?.currentBalance ?? dealer.balance)} />
+              <SmallStat label="Total purchased" value={formatCurrency(balance?.totalPurchased ?? dealer.totalPurchased)} />
+              <SmallStat label="Total paid" value={formatCurrency(balance?.totalPaid ?? dealer.totalPaid)} />
             </div>
-            <TabsContent value="overview" className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <SmallStat label="Open invoices" value={String(balance?.unpaidInvoicesCount ?? 0)} />
-                <SmallStat label="Partial invoices" value={String(balance?.partialInvoicesCount ?? 0)} />
-                <SmallStat label="Paid invoices" value={String(balance?.paidInvoicesCount ?? 0)} />
-              </div>
-              <AccountLedgerTable audits={audits} />
-              <p className="text-xs text-muted-foreground">Last invoice: {dateLabel(balance?.lastInvoiceDate || dealer.lastInvoiceDate)} · Last payment: {dateLabel(balance?.lastPaymentDate || dealer.lastPaymentDate)}</p>
-            </TabsContent>
-            <TabsContent value="invoices"><InvoiceTable invoices={invoices} dealers={[dealer]} onAddItems={() => { }} onPay={() => { }} onCancel={() => { }} onView={setDetailInvoice} compact /></TabsContent>
-            <TabsContent value="payments"><PaymentTable payments={payments} invoices={invoices} /></TabsContent>
-            <TabsContent value="activity"><AuditTable audits={audits} /></TabsContent>
+            <TabsList className="w-full justify-start overflow-x-auto">
+              <TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="invoices">Invoices ({invoices.length})</TabsTrigger><TabsTrigger value="payments">Payments ({payments.length})</TabsTrigger><TabsTrigger value="activity">Audit trail ({audits.length})</TabsTrigger>
+            </TabsList>
+          </div>
+          <TabsContent value="overview" className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <SmallStat label="Open invoices" value={String(balance?.unpaidInvoicesCount ?? 0)} />
+              <SmallStat label="Partial invoices" value={String(balance?.partialInvoicesCount ?? 0)} />
+              <SmallStat label="Paid invoices" value={String(balance?.paidInvoicesCount ?? 0)} />
+            </div>
+            <AccountLedgerTable audits={audits} />
+            <p className="text-xs text-muted-foreground">Last invoice: {dateLabel(balance?.lastInvoiceDate || dealer.lastInvoiceDate)} · Last payment: {dateLabel(balance?.lastPaymentDate || dealer.lastPaymentDate)}</p>
+          </TabsContent>
+          <TabsContent value="invoices"><InvoiceTable invoices={invoices} dealers={[dealer]} onAddItems={() => { }} onPay={() => { }} onCancel={() => { }} onView={setDetailInvoice} compact /></TabsContent>
+          <TabsContent value="payments"><PaymentTable payments={payments} invoices={invoices} /></TabsContent>
+          <TabsContent value="activity"><AuditTable audits={audits} /></TabsContent>
         </Tabs>}
         {!loading && !dealer && !error && <ErrorPanel message="Dealer not found." />}
       </div>
