@@ -29,7 +29,7 @@ import EmployeeAttendance from "./pages/EmployeeAttendance";
 import UserManagement from "./pages/UserManagement";
 import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
-import Dealers from "./pages/Dealers";
+import Dealers, { DealerLedgerPage } from "./pages/Dealers";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -77,6 +77,11 @@ const App = () => (
               <Route path="/dealers" element={
                 <ProtectedRoute requiredPermission="invoices">
                   <Dealers />
+                </ProtectedRoute>
+              } />
+              <Route path="/dealers/:dealerId" element={
+                <ProtectedRoute requiredPermission="invoices">
+                  <DealerLedgerPage />
                 </ProtectedRoute>
               } />
               <Route path="/contractor-billing" element={

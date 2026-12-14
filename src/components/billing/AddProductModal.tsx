@@ -10,13 +10,14 @@ import {
 } from '@/components/ui/dialog';
 import { Product } from '@/types';
 import { useSettings } from '@/hooks/useSettings';
+import { useToast } from '@/hooks/use-toast';
 
 interface AddProductModalProps {
   isOpen: boolean;
   onClose: () => void;
   productName: string;
-  onAddProduct: (product: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>) => Product;
-  onSelectProduct: (product: Product) => void;
+  onAddProduct: (product: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Product>;
+  onSelectProduct: (product: Product) => void | Promise<void>;
 }
 
 export function AddProductModal({
@@ -27,11 +28,15 @@ export function AddProductModal({
   onSelectProduct,
 }: AddProductModalProps) {
   const { settings } = useSettings();
+  const { toast } = useToast();
+  const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState({
     name: productName,
     code: '',
     barcode: '',
     price: 0,
+    sellingAmount: 0,
+    originalAmount: 0,
     stock: 0,
     unit: 'piece',
     gstPercentage: settings.defaultGstPercentage,
@@ -47,6 +52,8 @@ export function AddProductModal({
         code: '',
         barcode: '',
         price: 0,
+        sellingAmount: 0,
+        originalAmount: 0,
         stock: 0,
         unit: 'piece',
         gstPercentage: settings.defaultGstPercentage,
@@ -56,13 +63,24 @@ export function AddProductModal({
     }
   }, [isOpen, productName, settings.defaultGstPercentage]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.code || formData.price <= 0) return;
 
-    const product = onAddProduct(formData);
-    onSelectProduct(product);
-    onClose();
+    setIsSaving(true);
+    try {
+      const product = await onAddProduct(formData);
+      await onSelectProduct(product);
+      onClose();
+    } catch (error) {
+      toast({
+        title: 'Could not add product',
+        description: error instanceof Error ? error.message : 'Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -104,15 +122,30 @@ export function AddProductModal({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="price">Price (₹) *</Label>
+              <Label htmlFor="price">Selling Price (₹) *</Label>
               <Input
                 id="price"
                 type="number"
                 min="0"
                 step="0.01"
                 value={formData.price}
-                onChange={(e) => setFormData({ ...formData, price: parseFloat(e.target.value) || 0 })}
+                onChange={(e) => {
+                  const price = parseFloat(e.target.value) || 0;
+                  setFormData({ ...formData, price, sellingAmount: price });
+                }}
                 required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="originalAmount">Cost Price (₹)</Label>
+              <Input
+                id="originalAmount"
+                type="number"
+                min="0"
+                step="0.01"
+                value={formData.originalAmount}
+                onChange={(e) => setFormData({ ...formData, originalAmount: parseFloat(e.target.value) || 0 })}
               />
             </div>
 
@@ -166,8 +199,8 @@ export function AddProductModal({
             <Button type="button" variant="outline" onClick={onClose} className="flex-1">
               Cancel
             </Button>
-            <Button type="submit" className="flex-1">
-              Add & Select Product
+            <Button type="submit" className="flex-1" disabled={isSaving}>
+              {isSaving ? 'Adding…' : 'Add & Select Product'}
             </Button>
           </div>
         </form>

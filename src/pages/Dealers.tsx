@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  ArrowLeft,
   ArrowDownRight,
   ArrowUpRight,
   Building2,
@@ -169,6 +171,7 @@ function MetricCard({
 
 export default function Dealers() {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const [section, setSection] = useState<Section>('dealers');
   const [dealers, setDealers] = useState<Dealer[]>([]);
   const [invoices, setInvoices] = useState<DealerInvoice[]>([]);
@@ -185,8 +188,6 @@ export default function Dealers() {
   const [invoiceDialog, setInvoiceDialog] = useState(false);
   const [itemsInvoice, setItemsInvoice] = useState<DealerInvoice | null>(null);
   const [paymentTarget, setPaymentTarget] = useState<{ dealer: Dealer; invoice?: DealerInvoice } | null>(null);
-  const [detailDealer, setDetailDealer] = useState<Dealer | null>(null);
-  const [detailStartTab, setDetailStartTab] = useState<DealerLedgerTab>('overview');
   const [detailInvoice, setDetailInvoice] = useState<DealerInvoice | null>(null);
   const [selectedProductId, setSelectedProductId] = useState('');
   const [priceSummary, setPriceSummary] = useState<ProductPurchasePriceSummary | null>(null);
@@ -377,8 +378,7 @@ export default function Dealers() {
 
   const startPayment = (dealer: Dealer, invoice?: DealerInvoice) => setPaymentTarget({ dealer, invoice });
   const openDealerLedger = (dealer: Dealer, tab: DealerLedgerTab = 'overview') => {
-    setDetailStartTab(tab);
-    setDetailDealer(dealer);
+    navigate(`/dealers/${dealer.id}${tab === 'overview' ? '' : `?tab=${tab}`}`);
   };
 
   return (
@@ -537,7 +537,6 @@ export default function Dealers() {
       <InvoiceFormDialog open={invoiceDialog} dealers={dealers} products={products} onOpenChange={setInvoiceDialog} onSave={saveInvoice} onCreateProduct={createProductForPurchase} />
       <InvoiceItemsDialog invoice={itemsInvoice} products={products} onClose={() => setItemsInvoice(null)} onSave={saveItems} />
       <PaymentDialog target={paymentTarget} onClose={() => setPaymentTarget(null)} onSave={makePayment} />
-      <DealerDetailDialog dealer={detailDealer} tab={detailStartTab} onTabChange={setDetailStartTab} onClose={() => setDetailDealer(null)} onViewInvoice={setDetailInvoice} />
       <InvoiceDetailDialog invoice={detailInvoice} onClose={() => setDetailInvoice(null)} />
       <QuoteDialog open={quoteDialog} productId={selectedProductId} dealers={dealers} onClose={() => setQuoteDialog(false)} onSave={recordQuote} />
 
@@ -1124,56 +1123,82 @@ function QuoteDialog({
   );
 }
 
-function DealerDetailDialog({ dealer, tab, onTabChange, onClose, onViewInvoice }: { dealer: Dealer | null; tab: DealerLedgerTab; onTabChange: (tab: DealerLedgerTab) => void; onClose: () => void; onViewInvoice: (invoice: DealerInvoice) => void }) {
+export function DealerLedgerPage() {
+  const { dealerId } = useParams<{ dealerId: string }>();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const [tab, setTab] = useState<DealerLedgerTab>(
+    requestedTab === 'invoices' || requestedTab === 'payments' || requestedTab === 'activity' ? requestedTab : 'overview'
+  );
+  const [dealer, setDealer] = useState<Dealer | null>(null);
   const [balance, setBalance] = useState<DealerBalance | null>(null);
   const [invoices, setInvoices] = useState<DealerInvoice[]>([]);
   const [payments, setPayments] = useState<DealerPayment[]>([]);
   const [audits, setAudits] = useState<DealerAuditLog[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [detailInvoice, setDetailInvoice] = useState<DealerInvoice | null>(null);
 
   useEffect(() => {
-    if (!dealer) return;
+    setTab(requestedTab === 'invoices' || requestedTab === 'payments' || requestedTab === 'activity' ? requestedTab : 'overview');
+  }, [dealerId, requestedTab]);
+
+  useEffect(() => {
+    if (!dealerId) return;
     let active = true;
     setLoading(true);
     setError('');
     Promise.all([
-      getDealerBalance(dealer.id),
-      getDealerInvoices(dealer.id),
-      getDealerPayments(dealer.id),
-      getDealerAudits(dealer.id),
-    ]).then(([nextBalance, nextInvoices, nextPayments, nextAudits]) => {
+      apiGet<Dealer>(`/api/dealers/${dealerId}`),
+      getDealerBalance(dealerId),
+      getDealerInvoices(dealerId),
+      getDealerPayments(dealerId),
+      getDealerAudits(dealerId),
+    ]).then(([nextDealer, nextBalance, nextInvoices, nextPayments, nextAudits]) => {
       if (!active) return;
+      setDealer(nextDealer);
       setBalance(nextBalance);
       setInvoices(nextInvoices || []);
       setPayments(nextPayments || []);
       setAudits(nextAudits || []);
     }).catch((reason: unknown) => {
-      if (active) setError(messageOf(reason));
+      if (active) {
+        setDealer(null);
+        setError(messageOf(reason));
+      }
     }).finally(() => {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [dealer]);
+  }, [dealerId]);
+
+  const handleTabChange = (nextValue: string) => {
+    const nextTab = nextValue as DealerLedgerTab;
+    setTab(nextTab);
+    setSearchParams(nextTab === 'overview' ? {} : { tab: nextTab }, { replace: true });
+  };
 
   return (
-    <Dialog open={!!dealer} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex h-[95dvh] max-h-[95dvh] w-[calc(100vw-0.5rem)] max-w-[100rem] flex-col gap-5 overflow-hidden rounded-lg p-3 sm:h-[95dvh] sm:max-h-[95dvh] sm:w-[96vw] sm:p-6">
-        <DialogHeader className="shrink-0">
-          <DialogTitle>{dealer?.name} ledger</DialogTitle>
-          <DialogDescription>{dealer?.shopName || 'Dealer account'}{dealer?.city ? ` · ${dealer.city}` : ''}</DialogDescription>
-          {dealer && <div className="grid gap-x-4 gap-y-1 pt-2 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
+    <MainLayout>
+      <div className="space-y-5">
+        {dealer && <>
+          <PageHeader
+            title={`${dealer.name} ledger`}
+            description={`${dealer.shopName || 'Dealer account'}${dealer.city ? ` · ${dealer.city}` : ''}`}
+            action={<Button variant="outline" className="gap-2" onClick={() => navigate('/dealers')}><ArrowLeft size={16} /> Back to dealers</Button>}
+          />
+          <div className="grid gap-x-4 gap-y-1 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
             <p><span className="font-semibold text-foreground">Phone:</span> {dealer.phone || '—'}</p>
             <p><span className="font-semibold text-foreground">Email:</span> {dealer.email || '—'}</p>
             <p className="sm:col-span-2"><span className="font-semibold text-foreground">Address:</span> {[dealer.address, dealer.city].filter(Boolean).join(', ') || '—'}</p>
             <p><span className="font-semibold text-foreground">GST:</span> {dealer.gstNumber || '—'}</p>
             {dealer.notes && <p className="sm:col-span-2"><span className="font-semibold text-foreground">Notes:</span> {dealer.notes}</p>}
-          </div>}
-        </DialogHeader>
+          </div>
+        </>}
         {error && <ErrorPanel message={error} />}
-        {loading ? <LoadingState /> : dealer && <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          <Tabs value={tab} onValueChange={(value) => onTabChange(value as DealerLedgerTab)} className="space-y-4">
-            <div className="sticky top-0 z-20 space-y-4 bg-background pb-1">
+        {loading ? <LoadingState /> : dealer && <Tabs value={tab} onValueChange={handleTabChange} className="space-y-4">
+          <div className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3">
                 <SmallStat label="Current balance" value={formatCurrency(balance?.currentBalance ?? dealer.balance)} />
                 <SmallStat label="Total purchased" value={formatCurrency(balance?.totalPurchased ?? dealer.totalPurchased)} />
@@ -1192,13 +1217,14 @@ function DealerDetailDialog({ dealer, tab, onTabChange, onClose, onViewInvoice }
               <AccountLedgerTable audits={audits} />
               <p className="text-xs text-muted-foreground">Last invoice: {dateLabel(balance?.lastInvoiceDate || dealer.lastInvoiceDate)} · Last payment: {dateLabel(balance?.lastPaymentDate || dealer.lastPaymentDate)}</p>
             </TabsContent>
-            <TabsContent value="invoices"><InvoiceTable invoices={invoices} dealers={[dealer]} onAddItems={() => { }} onPay={() => { }} onCancel={() => { }} onView={onViewInvoice} compact /></TabsContent>
+            <TabsContent value="invoices"><InvoiceTable invoices={invoices} dealers={[dealer]} onAddItems={() => { }} onPay={() => { }} onCancel={() => { }} onView={setDetailInvoice} compact /></TabsContent>
             <TabsContent value="payments"><PaymentTable payments={payments} invoices={invoices} /></TabsContent>
             <TabsContent value="activity"><AuditTable audits={audits} /></TabsContent>
-          </Tabs>
-        </div>}
-      </DialogContent>
-    </Dialog>
+        </Tabs>}
+        {!loading && !dealer && !error && <ErrorPanel message="Dealer not found." />}
+      </div>
+      <InvoiceDetailDialog invoice={detailInvoice} onClose={() => setDetailInvoice(null)} />
+    </MainLayout>
   );
 }
 

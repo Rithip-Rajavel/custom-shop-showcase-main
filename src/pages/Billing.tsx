@@ -96,7 +96,7 @@ export default function Billing() {
   };
 
   const handleAddProduct = (productData: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>) => {
-    return addProduct(productData) as unknown as Product;
+    return addProduct(productData);
   };
 
   const isContractor = selectedCustomer?.type === 'contractor';
@@ -298,7 +298,7 @@ export default function Billing() {
         productCode: product.code,
         quantity: isGlass ? 1 : 1, // Start with 1 for all products
         price: usePrice,
-        originalPrice: product.originalAmount, // Cost price
+        originalPrice: product.originalAmount ?? 0, // Cost price
         lastPurchasedPrice: lastPrice,
         gstPercentage: product.gstPercentage,
         withTax: false,
@@ -500,6 +500,10 @@ export default function Billing() {
       ? Math.min(Math.max(amountPaid, 0), totals.grandTotal)
       : totals.grandTotal;
     const balance = totals.grandTotal - finalAmountPaid;
+    const invoiceItems = billItems.map((item) => ({
+      ...item,
+      originalPrice: Number.isFinite(item.originalPrice) ? item.originalPrice : 0,
+    }));
 
     // Check if selected customer (contractor) is purchasing for a linked customer
     // or if the customer is linked to a contractor
@@ -529,7 +533,7 @@ export default function Billing() {
           customerName: invoiceCustomerName,
           customerPhone: invoiceCustomerPhone,
           customerType: invoiceCustomerType,
-          items: billItems,
+          items: invoiceItems,
           subtotal: totals.subtotal,
           totalDiscount: totals.totalDiscount,
           totalGst: totals.totalGst,
@@ -555,7 +559,7 @@ export default function Billing() {
             // Include contractor fields if billing for a contractor or customer linked to contractor
             contractorId: isContractor ? selectedCustomer.id : linkedContractor?.id,
             contractorName: isContractor ? selectedCustomer.name : linkedContractor?.name,
-            items: billItems,
+            items: invoiceItems,
             ...totals,
             amountPaid: finalAmountPaid,
             balance: Math.max(0, balance),
